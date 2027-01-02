@@ -11,13 +11,13 @@ import android.webkit.WebViewClient
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaLogin
+import io.github.psm8.kcalibi.shopreceipts.ShopLogin
 
 // The login page and its bot protection do not work without JavaScript.
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-actual fun BiedronkaLoginPage(
-    login: BiedronkaLogin,
+actual fun ShopLoginPage(
+    login: ShopLogin,
     onRedirect: (String) -> Unit,
     modifier: Modifier,
 ) {
@@ -34,7 +34,7 @@ actual fun BiedronkaLoginPage(
                 settings.javaScriptEnabled = true
                 // Off by default, but the bot protection needs it.
                 settings.domStorageEnabled = true
-                webViewClient = RedirectCatcher { currentOnRedirect(it) }
+                webViewClient = RedirectCatcher(login) { currentOnRedirect(it) }
                 loadUrl(login.pageAddress)
             }
         },
@@ -48,7 +48,10 @@ actual fun BiedronkaLoginPage(
     )
 }
 
-private class RedirectCatcher(private val onRedirect: (String) -> Unit) : WebViewClient() {
+private class RedirectCatcher(
+    private val login: ShopLogin,
+    private val onRedirect: (String) -> Unit,
+) : WebViewClient() {
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
         catch(request)
 
@@ -63,7 +66,7 @@ private class RedirectCatcher(private val onRedirect: (String) -> Unit) : WebVie
 
     private fun catch(request: WebResourceRequest): Boolean {
         val address = request.url.toString()
-        val isRedirect = BiedronkaLogin.isRedirect(address)
+        val isRedirect = login.isRedirect(address)
         if (isRedirect) onRedirect(address)
         return isRedirect
     }

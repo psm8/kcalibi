@@ -14,14 +14,15 @@ import io.github.psm8.kcalibi.capabilities.foodtoadd.foodToAdd
 import io.github.psm8.kcalibi.capabilities.foodtoadd.scannedFoodId
 import io.github.psm8.kcalibi.features.assumedeating.UnchosenUsePeriodsQuery
 import io.github.psm8.kcalibi.receiptmatching.NameSuggestion
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaConnectionRepository
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaLogin
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaReceiptService
 import io.github.psm8.kcalibi.shopreceipts.LineOutcome
 import io.github.psm8.kcalibi.shopreceipts.ProductMatch
 import io.github.psm8.kcalibi.shopreceipts.ReceiptFoodService
 import io.github.psm8.kcalibi.shopreceipts.ReceiptId
 import io.github.psm8.kcalibi.shopreceipts.ReceiptLineId
+import io.github.psm8.kcalibi.shopreceipts.Shop
+import io.github.psm8.kcalibi.shopreceipts.ShopConnectionRepository
+import io.github.psm8.kcalibi.shopreceipts.ShopLogin
+import io.github.psm8.kcalibi.shopreceipts.ShopReceiptService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -45,14 +46,14 @@ internal sealed interface MatchUiEvent {
 }
 
 internal class ShopReceiptsViewModel(
-    private val receiptService: BiedronkaReceiptService,
-    connectionRepository: BiedronkaConnectionRepository,
+    private val receiptService: ShopReceiptService,
+    connectionRepository: ShopConnectionRepository,
     private val receiptFoodService: ReceiptFoodService,
     unchosenUsePeriodsQuery: UnchosenUsePeriodsQuery,
     private val loadFood: suspend (FoodSnapshotId.Tracked) -> RemoteData<FoodToAdd>,
     private val findUserProduct: suspend (barcode: String) -> FoodSnapshotId.UserProduct?,
 ) : ViewModel() {
-    private val login = MutableStateFlow(LoginUiState())
+    private val logins = MutableStateFlow(emptyMap<Shop, LoginUiState>())
     private val unticked = MutableStateFlow(emptySet<ReceiptId>())
     private val lineTicks = MutableStateFlow(emptyMap<ReceiptLineId, Boolean>())
 
@@ -84,9 +85,9 @@ internal class ShopReceiptsViewModel(
     /** Null until it is loaded. */
     val uiState: StateFlow<ShopReceiptsUiState?> =
         combine(
-                login,
+                logins,
                 connectionRepository.observe(),
-                receiptService.isDownloading,
+                receiptService.downloading,
                 receipts,
                 receiptService.observeAskBeforeAdding(),
                 ::shopReceiptsUiState,
@@ -105,27 +106,29 @@ internal class ShopReceiptsViewModel(
     private var loadJob: Job? = null
     private var suggestionJob: Job? = null
 
-    fun openLogin() = login.update { LoginUiState(page = BiedronkaLogin()) }
+    fun openLogin(shop: Shop) = setLogin(shop, LoginUiState(page = ShopLogin(shop)))
 
-    fun closeLogin() = login.update { it.copy(page = null) }
+    fun closeLogin() = logins.update { logins -> logins.mapValues { it.value.copy(page = null) } }
 
     fun finishLogin(redirect: String) {
         // The page can report the same redirect twice, but its code works once.
-        val page = login.value.page ?: return
-        login.update { LoginUiState(isRunning = true) }
+        val page = logins.value.values.firstNotNullOfOrNull { it.page } ?: return
+        setLogin(page.shop, LoginUiState(isRunning = true))
         viewModelScope.launch {
             val result = receiptService.connect(page, redirect)
-            login.update { LoginUiState(error = (result as? Result.Error)?.error) }
+            setLogin(page.shop, LoginUiState(error = (result as? Result.Error)?.error))
         }
     }
 
-    fun disconnect() {
-        login.update { LoginUiState() }
-        viewModelScope.launch { receiptService.disconnect() }
+    private fun setLogin(shop: Shop, login: LoginUiState) = logins.update { it + (shop to login) }
+
+    fun disconnect(shop: Shop) {
+        setLogin(shop, LoginUiState())
+        viewModelScope.launch { receiptService.disconnect(shop) }
     }
 
-    fun checkForReceipts() {
-        receiptService.download()
+    fun checkForReceipts(shop: Shop) {
+        receiptService.download(shop)
         receiptFoodService.addFood()
     }
 

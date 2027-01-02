@@ -56,18 +56,17 @@ import foodyou.app.generated.resources.*
 import io.github.psm8.kcalibi.features.assumedeating.ChangeUsePlanDialog
 import io.github.psm8.kcalibi.features.assumedeating.UnchosenUsePeriod
 import io.github.psm8.kcalibi.receiptmatching.NameSuggestion
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaLogin
 import io.github.psm8.kcalibi.shopreceipts.LineOutcome
 import io.github.psm8.kcalibi.shopreceipts.Money
 import io.github.psm8.kcalibi.shopreceipts.Receipt
 import io.github.psm8.kcalibi.shopreceipts.ReceiptId
 import io.github.psm8.kcalibi.shopreceipts.ReceiptLineId
 import io.github.psm8.kcalibi.shopreceipts.Shop
+import io.github.psm8.kcalibi.shopreceipts.ShopLogin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import org.jetbrains.compose.resources.PluralStringResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
@@ -92,7 +91,7 @@ fun ShopReceiptsScreen(
     val viewModel: ShopReceiptsViewModel = koinViewModel()
     val state = viewModel.uiState.collectAsStateWithLifecycle().value
     val chosenFood by viewModel.chosenFood.collectAsStateWithLifecycle()
-    val loginPage = state?.login?.page
+    val loginPage = state?.loginPage
 
     // The line a product is being made for.
     var productLineId by
@@ -251,7 +250,7 @@ private fun LineFoodPicker(
 
 @Composable
 private fun LoginScreen(
-    login: BiedronkaLogin,
+    login: ShopLogin,
     onRedirect: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -264,12 +263,12 @@ private fun LoginScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(Res.string.headline_log_in_to_biedronka)) },
+                title = { Text(stringResource(login.shop.texts.logIn)) },
                 navigationIcon = { ArrowBackIconButton(onClose) },
             )
         },
     ) { contentPadding ->
-        BiedronkaLoginPage(
+        ShopLoginPage(
             login = login,
             onRedirect = onRedirect,
             modifier = Modifier.fillMaxSize().padding(contentPadding).imePadding(),
@@ -281,9 +280,9 @@ private fun LoginScreen(
 private fun ShopReceiptsScreen(
     state: ShopReceiptsUiState?,
     onBack: () -> Unit,
-    onLogin: () -> Unit,
-    onCheck: () -> Unit,
-    onDisconnect: () -> Unit,
+    onLogin: (Shop) -> Unit,
+    onCheck: (Shop) -> Unit,
+    onDisconnect: (Shop) -> Unit,
     onTickOffered: (ReceiptId, Boolean) -> Unit,
     onAddTicked: () -> Unit,
     onAskBeforeAdding: (Boolean) -> Unit,
@@ -311,26 +310,19 @@ private fun ShopReceiptsScreen(
             contentPadding = contentPadding.add(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item { ConnectionCard(state, onLogin, onCheck, onDisconnect) }
+            items(state.shops, key = { it.shop.name }) { shop ->
+                ConnectionCard(
+                    shop,
+                    onLogin = { onLogin(shop.shop) },
+                    onCheck = { onCheck(shop.shop) },
+                    onDisconnect = { onDisconnect(shop.shop) },
+                )
+            }
             item { AskBeforeAddingCard(state.asksBeforeAdding, onAskBeforeAdding) }
             if (state.receipts.offered.isNotEmpty())
                 item { OfferedReceiptsCard(state.receipts, onTickOffered, onAddTicked) }
-            if (state.missing > 0)
-                item { ReceiptsNote(Res.plurals.neutral_missing_receipts, state.missing) }
             if (state.receipts.unreadable > 0)
-                item {
-                    ReceiptsNote(
-                        Res.plurals.neutral_unreadable_receipts,
-                        state.receipts.unreadable,
-                    )
-                }
-            if (state.hasNoReceipts)
-                item {
-                    Text(
-                        text = stringResource(Res.string.neutral_no_receipts),
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
+                item { UnreadableReceiptsNote(state.receipts.unreadable) }
             items(state.receipts.readable, key = { it.id.toString() }) { receipt ->
                 if (receipt.isUnconfirmed)
                     return@items ConfirmReceiptCard(
@@ -354,9 +346,9 @@ private fun ShopReceiptsScreen(
 }
 
 @Composable
-private fun ReceiptsNote(text: PluralStringResource, receipts: Int) {
+private fun UnreadableReceiptsNote(receipts: Int) {
     Text(
-        text = pluralStringResource(text, receipts, receipts),
+        text = pluralStringResource(Res.plurals.neutral_unreadable_receipts, receipts, receipts),
         modifier = Modifier.padding(horizontal = 16.dp),
         style = MaterialTheme.typography.bodyMedium,
     )
@@ -364,7 +356,7 @@ private fun ReceiptsNote(text: PluralStringResource, receipts: Int) {
 
 @Composable
 private fun ConnectionCard(
-    state: ShopReceiptsUiState,
+    state: ShopUiState,
     onLogin: () -> Unit,
     onCheck: () -> Unit,
     onDisconnect: () -> Unit,
@@ -372,6 +364,7 @@ private fun ConnectionCard(
     var isDisconnecting by rememberSaveable { mutableStateOf(false) }
     if (isDisconnecting)
         DisconnectDialog(
+            state.shop,
             onDismissRequest = { isDisconnecting = false },
             onDisconnect = {
                 isDisconnecting = false
@@ -382,12 +375,23 @@ private fun ConnectionCard(
     Card {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = stringResource(Res.string.headline_biedronka),
+                text = stringResource(state.shop.texts.name),
                 style = MaterialTheme.typography.titleLarge,
             )
             if (state.problem != null)
-                ShopProblemText(state.problem, isOfNewLogin = state.login.error != null)
+                ShopProblemText(state.shop, state.problem, isOfNewLogin = state.login.error != null)
             ConnectionStatus(state)
+            if (state.missing > 0)
+                Text(
+                    text =
+                        pluralStringResource(
+                            Res.plurals.neutral_missing_receipts,
+                            state.missing,
+                            state.missing,
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            if (state.hasNoReceipts) Text(stringResource(state.shop.texts.noReceipts))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = if (state.needsLogin) onLogin else onCheck,
@@ -417,7 +421,7 @@ private fun ConnectionCard(
 }
 
 @Composable
-private fun ConnectionStatus(state: ShopReceiptsUiState) {
+private fun ConnectionStatus(state: ShopUiState) {
     val checkedAt = state.checkedAt
     when {
         state.isBusy -> {
@@ -429,7 +433,7 @@ private fun ConnectionStatus(state: ShopReceiptsUiState) {
             )
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        !state.isConnected -> Text(stringResource(Res.string.description_connect_biedronka))
+        !state.isConnected -> Text(stringResource(state.shop.texts.whyConnect))
         state.problem == null -> {
             Text(stringResource(Res.string.neutral_connected))
             if (checkedAt != null) {
@@ -448,7 +452,11 @@ private fun ConnectionStatus(state: ShopReceiptsUiState) {
 }
 
 @Composable
-private fun DisconnectDialog(onDismissRequest: () -> Unit, onDisconnect: () -> Unit) {
+private fun DisconnectDialog(
+    shop: Shop,
+    onDismissRequest: () -> Unit,
+    onDisconnect: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
@@ -461,8 +469,8 @@ private fun DisconnectDialog(onDismissRequest: () -> Unit, onDisconnect: () -> U
                 Text(stringResource(Res.string.action_cancel))
             }
         },
-        title = { Text(stringResource(Res.string.question_disconnect_biedronka)) },
-        text = { Text(stringResource(Res.string.description_disconnect_biedronka)) },
+        title = { Text(stringResource(shop.texts.questionDisconnect)) },
+        text = { Text(stringResource(Res.string.description_disconnect_shop)) },
     )
 }
 
@@ -546,12 +554,7 @@ private fun ReceiptHeader(shop: Shop, receipt: Receipt, unmatched: Int, isOpen: 
 @Composable
 internal fun ShopAndDate(shop: Shop, receipt: Receipt) {
     Text(
-        text =
-            stringResource(
-                when (shop) {
-                    Shop.Biedronka -> Res.string.headline_biedronka
-                }
-            ),
+        text = stringResource(shop.texts.name),
         style = MaterialTheme.typography.titleMedium,
     )
     Text(

@@ -13,10 +13,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Keeps the login to Biedronka valid. Only one instance may exist, because it holds the lock. */
-internal class BiedronkaConnectionService(
-    private val api: BiedronkaApi,
-    private val repository: BiedronkaConnectionRepository,
+/**
+ * Keeps the login to one shop valid. Only one instance may exist for it, because it holds the lock.
+ */
+internal class ShopConnectionService(
+    private val api: ShopApi,
+    private val repository: ShopConnectionRepository,
     private val crypto: SoftwareCrypto,
     private val logger: Logger,
 ) {
@@ -24,10 +26,10 @@ internal class BiedronkaConnectionService(
     private val changingTokens = Mutex()
 
     /** @param redirect where the shop's page sent the user after [login]. */
-    suspend fun connect(login: BiedronkaLogin, redirect: String): Result<Unit, BiedronkaError> {
-        val code = loginCodeOrNull(redirect) ?: return Err(BiedronkaError.LoginRejected)
+    suspend fun connect(login: ShopLogin, redirect: String): Result<Unit, ShopError> {
+        val code = loginCodeOrNull(redirect) ?: return Err(ShopError.LoginRejected)
         return changeTokens {
-            val old = repository.observe().first()
+            val old = repository.observe(api.shop).first()
             when (val answer = api.exchange(code, login)) {
                 is Result.Error -> answer
                 is Result.Success ->
@@ -35,7 +37,7 @@ internal class BiedronkaConnectionService(
                         // Null when the user disconnected in the meantime.
                         if (old != null && current == null) null
                         else
-                            BiedronkaConnection(
+                            ShopConnection(
                                 answer.data.encrypt(crypto),
                                 connectedAt = current?.connectedAt,
                                 missing = current?.missing.orEmpty(),
@@ -46,15 +48,15 @@ internal class BiedronkaConnectionService(
     }
 
     /** Does not wait for a login or refresh that is running. Its new tokens are not saved. */
-    suspend fun disconnect(): Result<Unit, BiedronkaError> =
+    suspend fun disconnect(): Result<Unit, ShopError> =
         withContext(NonCancellable) { save { null } }
 
     /** Refreshes the login once when the shop does not accept it. */
-    suspend fun get(path: String): Result<String, BiedronkaError> {
-        val connection = repository.observe().first()
-        val tokens = connection?.decryptOrNull() ?: return Err(BiedronkaError.NotConnected)
+    suspend fun get(path: String): Result<String, ShopError> {
+        val connection = repository.observe(api.shop).first()
+        val tokens = connection?.decryptOrNull() ?: return Err(ShopError.NotConnected)
         val answer = api.get(path, tokens.access)
-        if (answer != Err(BiedronkaError.LoginRejected)) return answer
+        if (answer != Err(ShopError.LoginRejected)) return answer
 
         return when (val refreshed = refresh(rejected = tokens)) {
             is Result.Error -> refreshed
@@ -63,48 +65,47 @@ internal class BiedronkaConnectionService(
     }
 
     /** @param rejected not refreshed again when another request has already replaced them. */
-    private suspend fun refresh(
-        rejected: BiedronkaTokens
-    ): Result<BiedronkaTokens, BiedronkaError> = changeTokens {
-        val old = repository.observe().first()
-        val tokens = old?.decryptOrNull() ?: return@changeTokens Err(BiedronkaError.NotConnected)
-        if (rejected.access != tokens.access) return@changeTokens Ok(tokens)
+    private suspend fun refresh(rejected: ShopTokens): Result<ShopTokens, ShopError> =
+        changeTokens {
+            val old = repository.observe(api.shop).first()
+            val tokens = old?.decryptOrNull() ?: return@changeTokens Err(ShopError.NotConnected)
+            if (rejected.access != tokens.access) return@changeTokens Ok(tokens)
 
-        val new =
-            when (val answer = api.refresh(tokens.refresh)) {
-                is Result.Error -> return@changeTokens answer
-                is Result.Success -> answer.data
+            val new =
+                when (val answer = api.refresh(tokens.refresh)) {
+                    is Result.Error -> return@changeTokens answer
+                    is Result.Success -> answer.data
+                }
+            save { current ->
+                // Null after the user disconnected in the meantime.
+                current?.copy(tokens = new.encrypt(crypto))
             }
-        save { current ->
-            // Null after the user disconnected in the meantime.
-            current?.copy(tokens = new.encrypt(crypto))
+                .map { new }
         }
-            .map { new }
-    }
 
     private suspend fun save(
-        transform: (BiedronkaConnection?) -> BiedronkaConnection?
-    ): Result<Unit, BiedronkaError> =
+        transform: (ShopConnection?) -> ShopConnection?
+    ): Result<Unit, ShopError> =
         try {
-            Ok(repository.update(transform))
+            Ok(repository.update(api.shop, transform))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // Only its type is logged, because the message could hold a token.
-            logger.e { "Could not change the saved login of Biedronka: ${e::class.simpleName}" }
-            Err(BiedronkaError.LoginNotSaved)
+            logger.e { "Could not change the saved login of ${api.shop}: ${e::class.simpleName}" }
+            Err(ShopError.LoginNotSaved)
         }
 
     /** Not cancelled halfway: the only valid token would be lost with the answer. */
     private suspend fun <T> changeTokens(block: suspend () -> T): T =
         withContext(NonCancellable) { changingTokens.withLock { block() } }
 
-    private fun BiedronkaConnection.decryptOrNull(): BiedronkaTokens? =
+    private fun ShopConnection.decryptOrNull(): ShopTokens? =
         try {
             tokens.decrypt(crypto)
         } catch (e: Exception) {
             // A backup restores them on another phone, but not the key they are encrypted with.
-            logger.e(e) { "Could not decrypt the login of Biedronka" }
+            logger.e { "Could not decrypt the login of ${api.shop}: ${e::class.simpleName}" }
             null
         }
 }

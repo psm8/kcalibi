@@ -7,22 +7,18 @@ import org.koin.core.module.dsl.factoryOf
 import org.koin.core.qualifier.named
 import org.koin.dsl.onClose
 
-private val httpClientQualifier = named("BiedronkaHttpClient")
+private val httpClientQualifier = named("ShopHttpClient")
 
 internal fun Module.shopReceipts() {
-    single(httpClientQualifier) { biedronkaHttpClient() }.onClose { it?.close() }
-    factoryOf(::BiedronkaConnectionRepository)
+    single(httpClientQualifier) { shopHttpClient() }.onClose { it?.close() }
+    factoryOf(::ShopConnectionRepository)
     factoryOf(::ReceiptSettingsRepository)
-    // Not a factory: its lock and the app version the shop named live in the instance.
+    // Not a factory: the running downloads, the locks of the logins and the app version that
+    // Biedronka named live in the instance.
     single {
-        BiedronkaConnectionService(BiedronkaApi(get(httpClientQualifier)), get(), get(), get())
-    }
-    factoryOf(::BiedronkaReceiptDownloader)
-    // Not a factory: the running download lives in the instance.
-    single {
-        BiedronkaReceiptService(
-            get(),
-            get(),
+        val apis = listOf(BiedronkaApi(get(httpClientQualifier)))
+        ShopReceiptService(
+            apis.map { ShopClient(it, get(), get(), get()) },
             get(),
             get(),
             get(),

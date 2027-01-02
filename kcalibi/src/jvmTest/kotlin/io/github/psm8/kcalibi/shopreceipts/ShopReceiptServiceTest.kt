@@ -34,14 +34,14 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 
 /** All receipts here are made up. */
-class BiedronkaReceiptServiceTest {
+class ShopReceiptServiceTest {
     private val opened = Instant.parse("2026-01-10T18:00:00Z")
     private var now = opened
 
     private val eventStore = FakeEventStore()
     private val preferences = InMemoryPreferences()
-    private val repository = BiedronkaConnectionRepository(preferences)
-    private val client = biedronkaHttpClient()
+    private val repository = ShopConnectionRepository(preferences)
+    private val client = shopHttpClient()
     /** What would end the app. */
     private val crashes = CopyOnWriteArrayList<Throwable>()
     // Like the scope of the app.
@@ -54,7 +54,7 @@ class BiedronkaReceiptServiceTest {
 
     private val receipts = linkedMapOf("1" to MILK)
     private var answer: (Request) -> Answer = ::receiptsOfTheShop
-    private val shop = FakeBiedronka { answer(it) }
+    private val shop = FakeShop { answer(it) }
 
     @AfterTest
     fun tearDown() {
@@ -230,7 +230,7 @@ class BiedronkaReceiptServiceTest {
 
         service.downloadIfDue()
         asked.await(10, TimeUnit.SECONDS)
-        service.download()
+        service.download(Shop.Biedronka)
         answered.countDown()
         service.finishDownload()
 
@@ -351,7 +351,9 @@ class BiedronkaReceiptServiceTest {
         service.checkNow()
         receipts["2"] = BREAD
         for (status in listOf(403, 429, 503)) {
-            repository.update { it?.copy(missing = linkedSetOf("0", "2"), problem = null) }
+            repository.update(Shop.Biedronka) {
+                it?.copy(missing = linkedSetOf("0", "2"), problem = null)
+            }
             answer = {
                 if (it.path == "/v8/transactions/0/") Answer(status) else receiptsOfTheShop(it)
             }
@@ -394,12 +396,12 @@ class BiedronkaReceiptServiceTest {
         connected()
         val service = service()
         service.checkNow()
-        repository.update { it?.copy(missing = setOf("1")) }
+        repository.update(Shop.Biedronka) { it?.copy(missing = setOf("1")) }
         val requests = shop.requests.size
 
         service.checkNow()
 
-        assertEquals(emptySet(), repository.observe().first()?.missing)
+        assertEquals(emptySet(), repository.observe(Shop.Biedronka).first()?.missing)
         assertEquals(1, shop.requests.size - requests)
     }
 
@@ -413,7 +415,7 @@ class BiedronkaReceiptServiceTest {
         val service = service()
         service.openApp()
 
-        service.disconnect()
+        service.disconnect(Shop.Biedronka)
 
         assertEquals(emptyPreferences(), preferences.data.value)
     }
@@ -429,7 +431,7 @@ class BiedronkaReceiptServiceTest {
         answer = {
             if (it.path == TOKEN_PATH) Answer(200, TOKENS) else receiptsOfTheShop(it)
         }
-        assertEquals(Ok(Unit), service.connect(BiedronkaLogin(), REDIRECT))
+        assertEquals(Ok(Unit), service.connect(ShopLogin(Shop.Biedronka), REDIRECT))
         assertEquals(null, problem())
         service.finishDownload()
 
@@ -454,9 +456,9 @@ class BiedronkaReceiptServiceTest {
         }
         val service = service()
 
-        service.download()
+        service.download(Shop.Biedronka)
         asked.await(10, TimeUnit.SECONDS)
-        assertEquals(Ok(Unit), service.connect(BiedronkaLogin(), REDIRECT))
+        assertEquals(Ok(Unit), service.connect(ShopLogin(Shop.Biedronka), REDIRECT))
         connected.countDown()
         service.finishDownload()
 
@@ -480,14 +482,14 @@ class BiedronkaReceiptServiceTest {
         }
         val service = service()
 
-        service.download()
+        service.download(Shop.Biedronka)
         secondAsked.await(10, TimeUnit.SECONDS)
         val download = scope.coroutineContext[Job]!!.children.single()
-        service.disconnect()
+        service.disconnect(Shop.Biedronka)
         disconnected.countDown()
         download.join()
 
-        assertEquals(null, repository.observe().first())
+        assertEquals(null, repository.observe(Shop.Biedronka).first())
         assertEquals("/v8/transactions/2/", shop.requests.last().path)
         assertEquals(listOf("Milk"), service.products())
 
@@ -520,7 +522,7 @@ class BiedronkaReceiptServiceTest {
         val service = service()
 
         service.openApp()
-        service.disconnect()
+        service.disconnect(Shop.Biedronka)
         assertEquals(emptyList(), crashes)
 
         preferences.isWriteFailing = false
@@ -556,14 +558,14 @@ class BiedronkaReceiptServiceTest {
         }
 
         now = opened + 1.hours
-        assertEquals(Ok(Unit), service.connect(BiedronkaLogin(), REDIRECT))
+        assertEquals(Ok(Unit), service.connect(ShopLogin(Shop.Biedronka), REDIRECT))
         service.finishDownload()
-        assertEquals(opened, repository.observe().first()?.connectedAt)
+        assertEquals(opened, repository.observe(Shop.Biedronka).first()?.connectedAt)
 
-        service.disconnect()
-        assertEquals(Ok(Unit), service.connect(BiedronkaLogin(), REDIRECT))
+        service.disconnect(Shop.Biedronka)
+        assertEquals(Ok(Unit), service.connect(ShopLogin(Shop.Biedronka), REDIRECT))
         service.finishDownload()
-        assertEquals(now, repository.observe().first()?.connectedAt)
+        assertEquals(now, repository.observe(Shop.Biedronka).first()?.connectedAt)
     }
 
     @Test
@@ -576,7 +578,7 @@ class BiedronkaReceiptServiceTest {
         receipts["4"] = BREAD
         receipts["5"] = LATER
         now = opened + 2.hours
-        repository.update { it?.copy(connectedAt = opened) }
+        repository.update(Shop.Biedronka) { it?.copy(connectedAt = opened) }
 
         val service = service()
         service.openApp()
@@ -686,7 +688,7 @@ class BiedronkaReceiptServiceTest {
 
         // Long enough for the receipts to be older than 7 days.
         now = opened + 24.hours * 20
-        service.disconnect()
+        service.disconnect(Shop.Biedronka)
         service.connectAgain()
         assertEquals(answered, service.offers())
     }
@@ -697,7 +699,7 @@ class BiedronkaReceiptServiceTest {
         val service = service()
         service.openApp()
         service.choose(notChosen = setOf("1"))
-        service.disconnect()
+        service.disconnect(Shop.Biedronka)
         answer = {
             if (it.path == TOKEN_PATH) Answer(200, TOKENS) else receiptsOfTheShop(it)
         }
@@ -763,7 +765,7 @@ class BiedronkaReceiptServiceTest {
         val service = service()
         service.turnAskBeforeAdding(on = true)
 
-        service.disconnect()
+        service.disconnect(Shop.Biedronka)
 
         assertEquals(true, service.observeAskBeforeAdding().first())
     }
@@ -805,10 +807,10 @@ class BiedronkaReceiptServiceTest {
         )
     }
 
-    private suspend fun BiedronkaReceiptService.offers(): Map<String, ReceiptOffer?> =
+    private suspend fun ShopReceiptService.offers(): Map<String, ReceiptOffer?> =
         observeReceipts().first().associate { it.id.number to it.offer }
 
-    private suspend fun BiedronkaReceiptService.choose(
+    private suspend fun ShopReceiptService.choose(
         chosen: Set<String> = emptySet(),
         notChosen: Set<String> = emptySet(),
     ) {
@@ -817,13 +819,13 @@ class BiedronkaReceiptServiceTest {
         scope.coroutineContext[Job]!!.children.forEach { it.join() }
     }
 
-    private suspend fun BiedronkaReceiptService.turnAskBeforeAdding(on: Boolean) {
+    private suspend fun ShopReceiptService.turnAskBeforeAdding(on: Boolean) {
         setAskBeforeAdding(on)
         scope.coroutineContext[Job]!!.children.forEach { it.join() }
     }
 
-    private suspend fun BiedronkaReceiptService.connectAgain() {
-        assertEquals(Ok(Unit), connect(BiedronkaLogin(), REDIRECT))
+    private suspend fun ShopReceiptService.connectAgain() {
+        assertEquals(Ok(Unit), connect(ShopLogin(Shop.Biedronka), REDIRECT))
         finishDownload()
     }
 
@@ -831,7 +833,7 @@ class BiedronkaReceiptServiceTest {
         """{"date": "$date", "total_price": 3.0, "items":
             [{"name": "Milk", "quantity": 1, "total_price_without_discount": 3.0}]}"""
 
-    private suspend fun BiedronkaReceiptService.isNew() =
+    private suspend fun ShopReceiptService.isNew() =
         observeReceipts().first().associate { it.id.number to it.isNew }
 
     private fun receiptsOfTheShop(request: Request): Answer {
@@ -845,23 +847,23 @@ class BiedronkaReceiptServiceTest {
         return receipts[id]?.let { Answer(200, it) } ?: Answer(400)
     }
 
-    private suspend fun BiedronkaReceiptService.openApp() {
+    private suspend fun ShopReceiptService.openApp() {
         downloadIfDue()
         finishDownload()
     }
 
-    private suspend fun BiedronkaReceiptService.checkNow() {
-        download()
+    private suspend fun ShopReceiptService.checkNow() {
+        download(Shop.Biedronka)
         finishDownload()
     }
 
-    private suspend fun BiedronkaReceiptService.finishDownload() {
-        val _ = isDownloading.first { !it }
+    private suspend fun ShopReceiptService.finishDownload() {
+        val _ = downloading.first { it.isEmpty() }
     }
 
-    private suspend fun problem() = repository.observe().first()?.problem
+    private suspend fun problem() = repository.observe(Shop.Biedronka).first()?.problem
 
-    private suspend fun BiedronkaReceiptService.products() =
+    private suspend fun ShopReceiptService.products() =
         observeReceipts().first().flatMap { it.receipt!!.lines }.map { it.name }
 
     private suspend fun connected() = repository.connect()
@@ -870,13 +872,11 @@ class BiedronkaReceiptServiceTest {
         client: HttpClient = this.client,
         scope: CoroutineScope = this.scope,
         logger: Logger = Logger,
-    ): BiedronkaReceiptService {
-        val connection = shop.connectionService(client, repository)
-        return BiedronkaReceiptService(
-            connection,
+    ): ShopReceiptService {
+        return ShopReceiptService(
+            listOf(shop.client(client, repository)),
             repository,
             ReceiptSettingsRepository(preferences),
-            BiedronkaReceiptDownloader(connection),
             eventStore,
             InMemoryEventNotifier(),
             scope,

@@ -10,13 +10,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.test.runTest
 
-class BiedronkaReceiptDownloaderTest {
+class ReceiptDownloaderTest {
     private val answers = mutableMapOf<String, String>()
-    private val client = biedronkaHttpClient()
+    private val client = shopHttpClient()
     private val failures = mutableMapOf<String, Int>()
     private val preferences = InMemoryPreferences()
     private var whenAsked: (Request) -> Unit = {}
-    private val shop = FakeBiedronka { request ->
+    private val shop = FakeShop { request ->
         whenAsked(request)
         // The server closes the connection then.
         check(failures[request.path] != CONNECTION_LOST)
@@ -100,7 +100,7 @@ class BiedronkaReceiptDownloaderTest {
         failures["/v8/transactions/?page=2"] = 500
         receipts(5, 4)
 
-        assertEquals(BiedronkaError.HttpStatus(500), downloadNew("1"))
+        assertEquals(ShopError.HttpStatus(500), downloadNew("1"))
 
         assertEquals(emptyMap(), downloaded)
     }
@@ -110,7 +110,7 @@ class BiedronkaReceiptDownloaderTest {
         answers["/v8/transactions/?page=1"] = page(pageCount = 1, 2, 1)
         receipts(2, 1)
 
-        assertEquals(BiedronkaError.HttpStatus(404), downloadNew())
+        assertEquals(ShopError.HttpStatus(404), downloadNew())
 
         assertEquals(listOf("1", "2"), downloaded.keys.toList())
     }
@@ -122,7 +122,7 @@ class BiedronkaReceiptDownloaderTest {
         receipts(5)
         archivedReceipts(4)
 
-        assertEquals(BiedronkaError.HttpStatus(500), downloadNew("3"))
+        assertEquals(ShopError.HttpStatus(500), downloadNew("3"))
         assertEquals(emptyMap(), downloaded)
 
         answers["/v7/transactions/archived/?page=1"] = page(pageCount = 1, 4, 3)
@@ -222,10 +222,10 @@ class BiedronkaReceiptDownloaderTest {
 
         failures["/v8/transactions/1/"] = 401
         failures[TOKEN_PATH] = 400
-        assertEquals(BiedronkaError.LoginRejected, downloadNew("2"))
+        assertEquals(ShopError.LoginRejected, downloadNew("2"))
 
         failures["/v8/transactions/1/"] = CONNECTION_LOST
-        assertEquals(BiedronkaError.ConnectionLost, downloadNew("2"))
+        assertEquals(ShopError.ConnectionLost, downloadNew("2"))
     }
 
     @Test
@@ -237,7 +237,7 @@ class BiedronkaReceiptDownloaderTest {
             if (it.path == "/v8/transactions/3/") preferences.data.value = emptyPreferences()
         }
 
-        assertEquals(BiedronkaError.NotConnected, downloadNew("2"))
+        assertEquals(ShopError.NotConnected, downloadNew("2"))
     }
 
     @Test
@@ -249,13 +249,13 @@ class BiedronkaReceiptDownloaderTest {
         failures["/v8/transactions/1/"] = 401
         answers[TOKEN_PATH] = """{"access_token": "new", "refresh_token": "new-refresh"}"""
         whenAsked = { if (it.path == TOKEN_PATH) preferences.isWriteFailing = true }
-        assertEquals(BiedronkaError.LoginNotSaved, downloadNew("2"))
+        assertEquals(ShopError.LoginNotSaved, downloadNew("2"))
 
         preferences.isWriteFailing = false
         client.requestPipeline.intercept(HttpRequestPipeline.Before) {
             if (context.url.buildString().endsWith("/1/")) throw UnknownHostException()
         }
-        assertEquals(BiedronkaError.NoConnection, downloadNew("2"))
+        assertEquals(ShopError.NoConnection, downloadNew("2"))
     }
 
     @Test
@@ -285,10 +285,10 @@ class BiedronkaReceiptDownloaderTest {
     @Test
     fun downloadNew_unknownList_isAnErrorNotAnEmptyAccount() = runTest {
         answers["/v8/transactions/?page=1"] = """{"receipts": [], "page_count": 1}"""
-        assertEquals(BiedronkaError.UnknownAnswer, downloadNew())
+        assertEquals(ShopError.UnknownAnswer, downloadNew())
 
         answers["/v8/transactions/?page=1"] = """{"transactions": []}"""
-        assertEquals(BiedronkaError.UnknownAnswer, downloadNew())
+        assertEquals(ShopError.UnknownAnswer, downloadNew())
     }
 
     @Test
@@ -335,10 +335,10 @@ class BiedronkaReceiptDownloaderTest {
 
     private fun receipt(id: Int) = """{"id": "$id", "total_price": 0, "items": []}"""
 
-    private suspend fun downloader(): BiedronkaReceiptDownloader {
-        val repository = BiedronkaConnectionRepository(preferences)
+    private suspend fun downloader(): ReceiptDownloader {
+        val repository = ShopConnectionRepository(preferences)
         repository.connect()
-        return BiedronkaReceiptDownloader(shop.connectionService(client, repository))
+        return shop.client(client, repository).downloader
     }
 
     private companion object {

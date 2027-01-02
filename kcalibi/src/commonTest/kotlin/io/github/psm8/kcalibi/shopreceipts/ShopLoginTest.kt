@@ -3,7 +3,7 @@ package io.github.psm8.kcalibi.shopreceipts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class BiedronkaLoginTest {
+class ShopLoginTest {
     /** The example in appendix B of RFC 7636. */
     @Test
     fun pkceChallenge_verifierOfTheStandard_isItsChallenge() {

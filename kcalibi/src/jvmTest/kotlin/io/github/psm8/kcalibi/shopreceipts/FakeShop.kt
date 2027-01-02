@@ -14,16 +14,18 @@ import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
+internal val TOKEN_PATH = BIEDRONKA_LOGIN.tokenPath
+
 /** Where the shop's page sends the user after a login. */
 internal const val REDIRECT = "app://cma20.biedronka.pl?code=made.up"
 
-internal suspend fun BiedronkaConnectionRepository.connect(
+internal suspend fun ShopConnectionRepository.connect(
     access: String = "access",
     refresh: String = "refresh",
-) = update { connection(access, refresh) }
+) = update(Shop.Biedronka) { connection(access, refresh) }
 
 internal fun connection(access: String, refresh: String) =
-    BiedronkaConnection(BiedronkaTokens(access, refresh).encrypt(ReversingCrypto))
+    ShopConnection(ShopTokens(access, refresh).encrypt(ReversingCrypto))
 
 /** Keeps what is written to the [logger]. */
 internal class RecordingLogWriter : LogWriter() {
@@ -49,7 +51,7 @@ internal class Request(
 )
 
 /** Stands in for the shop on this computer. [answer] can block, as each request has a thread. */
-internal class FakeBiedronka(private val answer: (Request) -> Answer) : AutoCloseable {
+internal class FakeShop(private val answer: (Request) -> Answer) : AutoCloseable {
     private val threads = Executors.newCachedThreadPool()
     private val server =
         HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
@@ -69,18 +71,12 @@ internal class FakeBiedronka(private val answer: (Request) -> Answer) : AutoClos
     val dataRequests
         get() = requests.filter { it.path != TOKEN_PATH }
 
-    fun connectionService(
-        client: HttpClient,
-        repository: BiedronkaConnectionRepository,
+    fun client(
+        http: HttpClient,
+        repository: ShopConnectionRepository,
         crypto: SoftwareCrypto = ReversingCrypto,
         logger: Logger = Logger,
-    ) =
-        BiedronkaConnectionService(
-            BiedronkaApi(client, address, address),
-            repository,
-            crypto,
-            logger,
-        )
+    ) = ShopClient(BiedronkaApi(http, address, address), repository, crypto, logger)
 
     private fun handle(exchange: HttpExchange) {
         val request =

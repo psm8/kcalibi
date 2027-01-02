@@ -38,12 +38,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 
-class BiedronkaConnectionServiceTest {
+class ShopConnectionServiceTest {
     private val preferences = InMemoryPreferences()
-    private val repository = BiedronkaConnectionRepository(preferences)
-    private val client = biedronkaHttpClient()
+    private val repository = ShopConnectionRepository(preferences)
+    private val client = shopHttpClient()
     private var answer: (Request) -> Answer = { Answer(200) }
-    private val shop = FakeBiedronka { answer(it) }
+    private val shop = FakeShop { answer(it) }
 
     @AfterTest
     fun tearDown() {
@@ -57,7 +57,7 @@ class BiedronkaConnectionServiceTest {
 
         assertEquals(
             Ok(Unit),
-            service().connect(BiedronkaLogin("verifier"), REDIRECT),
+            service().connect(ShopLogin(Shop.Biedronka, "verifier"), REDIRECT),
         )
 
         val request = shop.requests.single()
@@ -69,7 +69,7 @@ class BiedronkaConnectionServiceTest {
         assertEquals("verifier", fields["code_verifier"])
         assertEquals("app://cma20.biedronka.pl", fields["redirect_uri"])
 
-        val saved = repository.observe().first()!!
+        val saved = repository.observe(Shop.Biedronka).first()!!
         assertEquals("access".reversed(), saved.tokens.access.data.decodeToString())
         assertEquals("refresh", savedRefreshToken())
     }
@@ -80,8 +80,8 @@ class BiedronkaConnectionServiceTest {
         answer = { Answer(400, """{"error": "invalid_grant"}""") }
 
         assertEquals(
-            Err(BiedronkaError.LoginRejected),
-            service().connect(BiedronkaLogin(), "app://cma20.biedronka.pl?code=late"),
+            Err(ShopError.LoginRejected),
+            service().connect(ShopLogin(Shop.Biedronka), "app://cma20.biedronka.pl?code=late"),
         )
         assertEquals("old-refresh", savedRefreshToken())
     }
@@ -89,8 +89,9 @@ class BiedronkaConnectionServiceTest {
     @Test
     fun connect_userNotLetIn_isRejectedWithoutAskingTheShop() = runTest {
         assertEquals(
-            Err(BiedronkaError.LoginRejected),
-            service().connect(BiedronkaLogin(), "app://cma20.biedronka.pl?error=access_denied"),
+            Err(ShopError.LoginRejected),
+            service()
+                .connect(ShopLogin(Shop.Biedronka), "app://cma20.biedronka.pl?error=access_denied"),
         )
         assertEquals(0, shop.requests.size)
     }
@@ -99,7 +100,7 @@ class BiedronkaConnectionServiceTest {
     fun connect_overAnExpiredLogin_replacesTokensAndForgetsTheProblemButNotMissingReceipts() =
         runTest {
             val connectedAt = Instant.parse("2026-01-01T10:00:00Z")
-            repository.update {
+            repository.update(Shop.Biedronka) {
                 connection("old", "old-refresh")
                     .copy(
                         connectedAt = connectedAt,
@@ -110,12 +111,12 @@ class BiedronkaConnectionServiceTest {
             }
             answer = { tokens("new", "new-refresh") }
 
-            assertEquals(Ok(Unit), service().connect(BiedronkaLogin(), REDIRECT))
+            assertEquals(Ok(Unit), service().connect(ShopLogin(Shop.Biedronka), REDIRECT))
 
             assertEquals(
                 connection("new", "new-refresh")
                     .copy(connectedAt = connectedAt, missing = setOf("1")),
-                repository.observe().first(),
+                repository.observe(Shop.Biedronka).first(),
             )
         }
 
@@ -124,8 +125,8 @@ class BiedronkaConnectionServiceTest {
         answer = { tokens("access", "") }
 
         assertEquals(
-            Err(BiedronkaError.UnknownAnswer),
-            service().connect(BiedronkaLogin(), REDIRECT),
+            Err(ShopError.UnknownAnswer),
+            service().connect(ShopLogin(Shop.Biedronka), REDIRECT),
         )
     }
 
@@ -134,9 +135,9 @@ class BiedronkaConnectionServiceTest {
         answer = { tokens("new", "new-refresh") }
 
         assertEquals(
-            Err(BiedronkaError.LoginNotSaved),
+            Err(ShopError.LoginNotSaved),
             service(repository = failingToSave(IOException("No space left on device")))
-                .connect(BiedronkaLogin(), REDIRECT),
+                .connect(ShopLogin(Shop.Biedronka), REDIRECT),
         )
     }
 
@@ -152,7 +153,7 @@ class BiedronkaConnectionServiceTest {
         val log = RecordingLogWriter()
 
         assertEquals(
-            Err(BiedronkaError.LoginNotSaved),
+            Err(ShopError.LoginNotSaved),
             service(crypto = crypto, logger = log.logger).refresh(),
         )
         assertEquals(1, log.logged.size)
@@ -174,7 +175,7 @@ class BiedronkaConnectionServiceTest {
         val old =
             connection("old", "old-refresh")
                 .copy(checkedAt = checkedAt, problem = ShopProblem.ShopNotWorking)
-        repository.update { old }
+        repository.update(Shop.Biedronka) { old }
         answer = refreshing { tokens("new", "new-refresh") }
 
         assertEquals(Ok(Unit), service().refresh())
@@ -183,7 +184,7 @@ class BiedronkaConnectionServiceTest {
         val new = connection("new", "new-refresh")
         assertEquals(
             old.copy(tokens = new.tokens),
-            repository.observe().first(),
+            repository.observe(Shop.Biedronka).first(),
         )
     }
 
@@ -199,7 +200,7 @@ class BiedronkaConnectionServiceTest {
                     return preferences.updateData(transform)
                 }
             }
-        val service = service(repository = BiedronkaConnectionRepository(suspending))
+        val service = service(repository = ShopConnectionRepository(suspending))
 
         launch {
             currentCoroutineContext().cancel()
@@ -207,7 +208,7 @@ class BiedronkaConnectionServiceTest {
         }
             .join()
 
-        assertEquals(null, repository.observe().first())
+        assertEquals(null, repository.observe(Shop.Biedronka).first())
     }
 
     @Test
@@ -222,7 +223,7 @@ class BiedronkaConnectionServiceTest {
         val _ = service.refresh()
 
         assertEquals(1, shop.tokenRequests.size)
-        assertEquals(null, repository.observe().first())
+        assertEquals(null, repository.observe(Shop.Biedronka).first())
     }
 
     @Test
@@ -234,10 +235,10 @@ class BiedronkaConnectionServiceTest {
             tokens("new", "new-refresh")
         }
 
-        val _ = service.connect(BiedronkaLogin(), REDIRECT)
+        val _ = service.connect(ShopLogin(Shop.Biedronka), REDIRECT)
 
         assertEquals(1, shop.tokenRequests.size)
-        assertEquals(null, repository.observe().first())
+        assertEquals(null, repository.observe(Shop.Biedronka).first())
     }
 
     @Test
@@ -247,7 +248,7 @@ class BiedronkaConnectionServiceTest {
 
         assertEquals(Ok(Unit), service().refresh())
 
-        val saved = repository.observe().first()!!.tokens.decrypt(ReversingCrypto)
+        val saved = repository.observe(Shop.Biedronka).first()!!.tokens.decrypt(ReversingCrypto)
         assertEquals("new" to "old-refresh", saved.access to saved.refresh)
 
         connected()
@@ -281,16 +282,16 @@ class BiedronkaConnectionServiceTest {
 
     @Test
     fun get_loginEncryptedWithAnotherKey_isNotConnected() = runTest {
-        repository.update {
-            BiedronkaConnection(
-                BiedronkaConnection.EncryptedTokens(
+        repository.update(Shop.Biedronka) {
+            ShopConnection(
+                ShopConnection.EncryptedTokens(
                     SoftwareEncrypted(byteArrayOf()),
                     SoftwareEncrypted(byteArrayOf()),
                 )
             )
         }
 
-        assertEquals(Err(BiedronkaError.NotConnected), service().get("transactions/"))
+        assertEquals(Err(ShopError.NotConnected), service().get("transactions/"))
     }
 
     @Test
@@ -332,7 +333,7 @@ class BiedronkaConnectionServiceTest {
         }
         val service = service()
 
-        val login = async(Dispatchers.IO) { service.connect(BiedronkaLogin(), REDIRECT) }
+        val login = async(Dispatchers.IO) { service.connect(ShopLogin(Shop.Biedronka), REDIRECT) }
         connecting.await(10, TimeUnit.SECONDS)
 
         assertEquals(Ok(Unit), service.refresh())
@@ -366,7 +367,7 @@ class BiedronkaConnectionServiceTest {
         connected()
         answer = { if (it.path == TOKEN_PATH) tokens("new", "new-refresh") else Answer(401) }
 
-        assertEquals(Err(BiedronkaError.LoginRejected), service().get("transactions/"))
+        assertEquals(Err(ShopError.LoginRejected), service().get("transactions/"))
 
         assertEquals(1, shop.tokenRequests.size)
         assertEquals(2, shop.dataRequests.size)
@@ -412,25 +413,25 @@ class BiedronkaConnectionServiceTest {
         )
 
         answer = { Answer(426, "Use 4.0 now") }
-        assertEquals(Err(BiedronkaError.HttpStatus(426)), service.get("transactions/"))
+        assertEquals(Err(ShopError.HttpStatus(426)), service.get("transactions/"))
         assertEquals(6, shop.requests.size)
     }
 
     @Test
     fun get_failures_areToldApart() = runTest {
-        assertEquals(Err(BiedronkaError.NotConnected), service().get("transactions/"))
+        assertEquals(Err(ShopError.NotConnected), service().get("transactions/"))
 
         connected()
         answer = { Answer(403, "<html>Are you human?</html>") }
-        assertEquals(Err(BiedronkaError.BlockedByBotProtection), service().get("transactions/"))
+        assertEquals(Err(ShopError.BlockedByBotProtection), service().get("transactions/"))
         answer = { Answer(500) }
-        assertEquals(Err(BiedronkaError.HttpStatus(500)), service().get("transactions/"))
+        assertEquals(Err(ShopError.HttpStatus(500)), service().get("transactions/"))
         assertEquals(
-            Err(BiedronkaError.NoConnection),
+            Err(ShopError.NoConnection),
             service(failingHttpClient(UnknownHostException())).get("transactions/"),
         )
         assertEquals(
-            Err(BiedronkaError.ConnectionLost),
+            Err(ShopError.ConnectionLost),
             service(failingHttpClient(IOException("timeout"))).get("transactions/"),
         )
     }
@@ -439,15 +440,15 @@ class BiedronkaConnectionServiceTest {
     fun refresh_failures_areToldApartAndKeepTheLogin() = runTest {
         connected()
         answer = refreshing { Answer(400, """{"error": "invalid_grant"}""") }
-        assertEquals(Err(BiedronkaError.LoginRejected), service().refresh())
+        assertEquals(Err(ShopError.LoginRejected), service().refresh())
         answer = refreshing { Answer(403) }
-        assertEquals(Err(BiedronkaError.BlockedByBotProtection), service().refresh())
+        assertEquals(Err(ShopError.BlockedByBotProtection), service().refresh())
         answer = refreshing { Answer(200, "<html>Are you human?</html>") }
-        assertEquals(Err(BiedronkaError.UnknownAnswer), service().refresh())
+        assertEquals(Err(ShopError.UnknownAnswer), service().refresh())
         answer = refreshing { tokens("""line\nbreak""", "new-refresh") }
-        assertEquals(Err(BiedronkaError.UnknownAnswer), service().refresh())
+        assertEquals(Err(ShopError.UnknownAnswer), service().refresh())
         answer = refreshing { tokens("", "new-refresh") }
-        assertEquals(Err(BiedronkaError.UnknownAnswer), service().refresh())
+        assertEquals(Err(ShopError.UnknownAnswer), service().refresh())
 
         assertEquals("old-refresh", savedRefreshToken())
     }
@@ -460,18 +461,18 @@ class BiedronkaConnectionServiceTest {
             else Answer(302, headers = mapOf("Location" to "${shop.address}/elsewhere"))
         }
 
-        assertEquals(Err(BiedronkaError.HttpStatus(302)), service().get("transactions/"))
+        assertEquals(Err(ShopError.HttpStatus(302)), service().get("transactions/"))
         assertEquals(1, shop.requests.size)
     }
 
     private val tokenChanges =
-        listOf<suspend (BiedronkaConnectionService) -> Result<Unit, BiedronkaError>>(
-            { it.connect(BiedronkaLogin(), REDIRECT) },
+        listOf<suspend (ShopConnectionService) -> Result<Unit, ShopError>>(
+            { it.connect(ShopLogin(Shop.Biedronka), REDIRECT) },
             { it.refresh() },
         )
 
     /** The login is only refreshed when a request finds it no longer valid. */
-    private suspend fun BiedronkaConnectionService.refresh() = get("transactions/").map {}
+    private suspend fun ShopConnectionService.refresh() = get("transactions/").map {}
 
     /** Accepts any login but the one of [connected], and lets [answer] replace that. */
     private fun refreshing(answer: () -> Answer): (Request) -> Answer = {
@@ -488,13 +489,13 @@ class BiedronkaConnectionServiceTest {
         parseQueryString(shop.tokenRequests.single().body)["refresh_token"]
 
     private suspend fun savedRefreshToken() =
-        repository.observe().first()?.tokens?.decrypt(ReversingCrypto)?.refresh
+        repository.observe(Shop.Biedronka).first()?.tokens?.decrypt(ReversingCrypto)?.refresh
 
     private fun tokens(access: String, refresh: String) =
         Answer(200, """{"access_token": "$access", "refresh_token": "$refresh", "scope": "x"}""")
 
     private fun failingToSave(error: Exception) =
-        BiedronkaConnectionRepository(
+        ShopConnectionRepository(
             object : DataStore<Preferences> by preferences {
                 override suspend fun updateData(
                     transform: suspend (t: Preferences) -> Preferences
@@ -504,8 +505,8 @@ class BiedronkaConnectionServiceTest {
 
     private fun service(
         client: HttpClient = this.client,
-        repository: BiedronkaConnectionRepository = this.repository,
+        repository: ShopConnectionRepository = this.repository,
         crypto: SoftwareCrypto = ReversingCrypto,
         logger: Logger = Logger,
-    ) = shop.connectionService(client, repository, crypto, logger)
+    ) = shop.client(client, repository, crypto, logger).connection
 }

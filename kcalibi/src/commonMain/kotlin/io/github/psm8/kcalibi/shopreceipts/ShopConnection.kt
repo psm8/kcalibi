@@ -7,7 +7,7 @@ import com.maksimowiczm.foodyou.common.domain.crypto.encryptString
 import kotlin.time.Instant
 
 /**
- * The user's login to their account at Biedronka.
+ * The user's login to their account at a shop.
  *
  * @property connectedAt since when the shop is connected. Food bought before is not added by
  *   itself. Null until the shop is first asked for receipts. Logging in again does not change it.
@@ -16,7 +16,7 @@ import kotlin.time.Instant
  * @property problem why receipts were missing then.
  * @property missing the ids of receipts that the shop listed but did not send.
  */
-data class BiedronkaConnection(
+data class ShopConnection(
     val tokens: EncryptedTokens,
     val connectedAt: Instant? = null,
     val checkedAt: Instant? = null,
@@ -25,14 +25,14 @@ data class BiedronkaConnection(
 ) {
     data class EncryptedTokens(val access: SoftwareEncrypted, val refresh: SoftwareEncrypted) {
         internal fun decrypt(crypto: SoftwareCrypto) =
-            BiedronkaTokens(access.decryptString(crypto), refresh.decryptString(crypto))
+            ShopTokens(access.decryptString(crypto), refresh.decryptString(crypto))
     }
 }
 
 /** Not a data class, because its text would show the tokens in logs. */
-internal class BiedronkaTokens(val access: String, val refresh: String) {
+internal class ShopTokens(val access: String, val refresh: String) {
     fun encrypt(crypto: SoftwareCrypto) =
-        BiedronkaConnection.EncryptedTokens(
+        ShopConnection.EncryptedTokens(
             access = SoftwareEncrypted.encryptString(access, crypto),
             refresh = SoftwareEncrypted.encryptString(refresh, crypto),
         )

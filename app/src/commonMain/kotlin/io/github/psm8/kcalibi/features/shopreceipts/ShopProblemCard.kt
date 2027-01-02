@@ -17,12 +17,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import foodyou.app.generated.resources.*
+import io.github.psm8.kcalibi.shopreceipts.Shop
 import io.github.psm8.kcalibi.shopreceipts.ShopProblem
 import org.jetbrains.compose.resources.stringResource
 
 /** Not one of the cards the user orders, because it is only there while receipts are missing. */
 @Composable
 fun ShopProblemCard(
+    shop: Shop,
     problem: ShopProblem,
     contentPadding: PaddingValues,
     onOpen: () -> Unit,
@@ -34,13 +36,14 @@ fun ShopProblemCard(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.errorContainer,
     ) {
-        ShopProblemText(problem, Modifier.padding(16.dp))
+        ShopProblemText(shop, problem, Modifier.padding(16.dp))
     }
 }
 
 /** @param isOfNewLogin whether the user just tried to log in, instead of an old login expiring. */
 @Composable
 internal fun ShopProblemText(
+    shop: Shop,
     problem: ShopProblem,
     modifier: Modifier = Modifier,
     isOfNewLogin: Boolean = false,
@@ -48,16 +51,12 @@ internal fun ShopProblemText(
     val (title, description) =
         when (problem) {
             ShopProblem.LoginExpired ->
-                if (isOfNewLogin) Res.string.error_biedronka_login_failed to null
-                else
-                    Res.string.error_biedronka_login_expired to
-                        Res.string.description_biedronka_login_expired
+                if (isOfNewLogin) Res.string.error_shop_login_failed to null
+                else shop.texts.loginExpired to Res.string.description_shop_login_expired
             ShopProblem.NoConnection ->
-                Res.string.error_biedronka_no_connection to
-                    Res.string.description_biedronka_no_connection
+                shop.texts.noConnection to Res.string.description_shop_no_connection
             ShopProblem.ShopNotWorking ->
-                Res.string.error_biedronka_not_working to
-                    Res.string.description_biedronka_not_working
+                shop.texts.notWorking to Res.string.description_shop_not_working
         }
     Row(
         modifier = modifier,

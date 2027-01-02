@@ -4,31 +4,40 @@ import com.maksimowiczm.foodyou.common.Err
 import com.maksimowiczm.foodyou.common.Ok
 import com.maksimowiczm.foodyou.common.Result
 import io.ktor.http.encodeURLPathPart
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
-/** @property details where a receipt of this list is, before its id. */
-private enum class ReceiptList(val address: String, val details: String) {
-    Fresh("v8/transactions/", "v8/transactions/"),
+/** One of the lists that a shop keeps receipts in. */
+internal interface ReceiptList {
+    /** The path of a page. The first [number] is 1. */
+    fun page(number: Int): String
 
-    /** Only version 7 is known to have this list and its receipts. */
-    Archived("v7/transactions/archived/", "v7/transactions/"),
+    /** The path of a receipt in this list. */
+    fun receipt(encodedId: String): String
+
+    /** Null when the app does not know the form of the [answer]. */
+    fun readPage(answer: String): ReceiptPage?
 }
+
+/**
+ * @property ids of receipts, the newest first.
+ * @property pageCount how many pages the list has.
+ */
+internal class ReceiptPage(val ids: List<String>, val pageCount: Int)
 
 /**
  * The errors that can belong to one receipt, which may never come. Any other one, such as 429,
  * concerns the shop or the app, so asking for the next receipt would only make it worse.
  */
 private val ERRORS_OF_ONE_RECEIPT =
-    listOf(400, 404, 410, 500).map(BiedronkaError::HttpStatus) + BiedronkaError.NoReceipt
+    listOf(400, 404, 410, 500).map(ShopError::HttpStatus) + ShopError.NoReceipt
 
 /** How many receipts to start with when none is stored yet. */
 private const val FIRST_RECEIPTS = 10
 
-internal class BiedronkaReceiptDownloader(private val connection: BiedronkaConnectionService) {
+internal class ReceiptDownloader(
+    private val api: ShopApi,
+    private val connection: ShopConnectionService,
+) {
     /**
      * Downloads the receipts newer than the oldest listed one that is [stored] or [missing], or the
      * newest few when none is. Starts with the oldest, so that a download that ends early leaves no
@@ -45,17 +54,18 @@ internal class BiedronkaReceiptDownloader(private val connection: BiedronkaConne
         stored: Set<String>,
         missing: Set<String>,
         onReceipt: suspend (String, String) -> Unit,
-        onMissing: suspend (String, BiedronkaError) -> Unit,
-    ): Result<String?, BiedronkaError> {
+        onMissing: suspend (String, ShopError) -> Unit,
+    ): Result<String?, ShopError> {
         val known = stored + missing
         val listed = linkedMapOf<String, ReceiptList>()
-        addIds(listed, ReceiptList.Fresh, known)?.let {
-            return Err(it)
+        var olderListError: ShopError? = null
+        for (list in api.lists) {
+            val error = addIds(listed, list, known) ?: continue
+            // Once the newer receipts are stored, nothing asks for those between them and the known
+            // ones.
+            if (list == api.lists.first() || known.isNotEmpty()) return Err(error)
+            olderListError = error
         }
-        val archiveError = addIds(listed, ReceiptList.Archived, known)
-        // Once the fresh receipts are stored, nothing asks for those between them and the known
-        // ones.
-        if (archiveError != null && known.isNotEmpty()) return Err(archiveError)
 
         val ids = listed.keys.toList()
         val oldestKnown = ids.indexOfLast { it in known }
@@ -72,31 +82,30 @@ internal class BiedronkaReceiptDownloader(private val connection: BiedronkaConne
                 is Result.Error -> break
             }
         }
-        return archiveError?.let(::Err) ?: Ok(ids.firstOrNull())
+        return olderListError?.let(::Err) ?: Ok(ids.firstOrNull())
     }
 
-    /** @param list null when the receipt is no longer listed. It can be in the archive by now. */
-    private suspend fun download(id: String, list: ReceiptList?): Result<String, BiedronkaError> {
-        val answer = downloadFrom(list ?: ReceiptList.Fresh, id)
-        if (list != null || answer !is Result.Error || answer.error !in ERRORS_OF_ONE_RECEIPT)
-            return answer
-        return downloadFrom(ReceiptList.Archived, id)
-    }
-
-    private suspend fun downloadFrom(
-        list: ReceiptList,
-        id: String,
-    ): Result<String, BiedronkaError> {
-        val answer = connection.get("${list.details}${id.encodeURLPathPart()}/")
-        // Stored, it would take the place of the receipt.
-        if (answer is Result.Success && !isReceipt(answer.data))
-            return Err(BiedronkaError.NoReceipt)
+    /** @param list null when the receipt is no longer listed. It can be in any list by now. */
+    private suspend fun download(id: String, list: ReceiptList?): Result<String, ShopError> {
+        val encodedId = id.encodeURLPathPart()
+        val paths = (list?.let(::listOf) ?: api.lists).map { it.receipt(encodedId) }.distinct()
+        var answer: Result<String, ShopError> = Err(ShopError.NoReceipt)
+        for (path in paths) {
+            answer = downloadFrom(path)
+            if (answer !is Result.Error || answer.error !in ERRORS_OF_ONE_RECEIPT) break
+        }
         return answer
     }
 
-    /** Also in a form the app does not know. A receipt has a list of lines, unlike an error. */
+    private suspend fun downloadFrom(path: String): Result<String, ShopError> {
+        val answer = connection.get(path)
+        // Stored, it would take the place of the receipt.
+        if (answer is Result.Success && !isReceipt(answer.data)) return Err(ShopError.NoReceipt)
+        return answer
+    }
+
     private fun isReceipt(answer: String): Boolean =
-        biedronkaJson.decodeOrNull<JsonObject>(answer)?.values.orEmpty().any { it is JsonArray }
+        shopJson.decodeOrNull<JsonObject>(answer)?.let(api::isReceipt) == true
 
     /**
      * Adds the ids in [list] until there is a [known] one, or enough to start with. Returns the
@@ -106,23 +115,21 @@ internal class BiedronkaReceiptDownloader(private val connection: BiedronkaConne
         ids: MutableMap<String, ReceiptList>,
         list: ReceiptList,
         known: Set<String>,
-    ): BiedronkaError? {
+    ): ShopError? {
         val idsOfList = mutableSetOf<String>()
         var page = 0
         while (ids.keys.none { it in known } && (known.isNotEmpty() || ids.size < FIRST_RECEIPTS)) {
             page++
             val answer =
-                when (val answer = connection.get("${list.address}?page=$page")) {
+                when (val answer = connection.get(list.page(page))) {
                     is Result.Error -> return answer.error
                     is Result.Success ->
-                        biedronkaJson.decodeOrNull<PageNetwork>(answer.data)
-                            ?: return BiedronkaError.UnknownAnswer
+                        list.readPage(answer.data) ?: return ShopError.UnknownAnswer
                 }
-            val idsOfPage = answer.receipts.map { it.id.content }
             // The shop can count pages that are empty or repeat another one.
-            if (!idsOfList.addAll(idsOfPage)) break
-            // An id already known from the fresh receipts stays one of them.
-            idsOfPage.forEach {
+            if (!idsOfList.addAll(answer.ids)) break
+            // An id already listed before stays in that list.
+            answer.ids.forEach {
                 val _ = ids.getOrPut(it) { list }
             }
             if (page >= answer.pageCount) break
@@ -130,11 +137,3 @@ internal class BiedronkaReceiptDownloader(private val connection: BiedronkaConne
         return null
     }
 }
-
-@Serializable
-private class PageNetwork(
-    @SerialName("transactions") val receipts: List<ReceiptIdNetwork>,
-    @SerialName("page_count") val pageCount: Int,
-)
-
-@Serializable private class ReceiptIdNetwork(val id: JsonPrimitive)

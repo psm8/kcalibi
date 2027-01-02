@@ -83,8 +83,7 @@ class ShopReceiptsModuleTest {
 
     @Test
     fun services_thatHoldTheLockAndTheDownload_existOnce() {
-        assertSame(koin.get<BiedronkaReceiptService>(), koin.get<BiedronkaReceiptService>())
-        assertSame(koin.get<BiedronkaConnectionService>(), koin.get<BiedronkaConnectionService>())
+        assertSame(koin.get<ShopReceiptService>(), koin.get<ShopReceiptService>())
         assertSame(koin.get<ReceiptFoodService>(), koin.get<ReceiptFoodService>())
     }
 
