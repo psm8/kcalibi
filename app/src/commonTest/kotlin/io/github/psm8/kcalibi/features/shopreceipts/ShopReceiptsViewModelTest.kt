@@ -27,9 +27,6 @@ import io.github.psm8.kcalibi.features.photologging.InMemoryPreferences
 import io.github.psm8.kcalibi.features.stash.FakeEventStore
 import io.github.psm8.kcalibi.kcalibiModule
 import io.github.psm8.kcalibi.receiptmatching.NameSuggestion
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaConnectionRepository
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaError
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaReceiptService
 import io.github.psm8.kcalibi.shopreceipts.LineOutcome
 import io.github.psm8.kcalibi.shopreceipts.ProductMatch
 import io.github.psm8.kcalibi.shopreceipts.ReceiptDownloadedEvent
@@ -37,6 +34,9 @@ import io.github.psm8.kcalibi.shopreceipts.ReceiptFoodService
 import io.github.psm8.kcalibi.shopreceipts.ReceiptId
 import io.github.psm8.kcalibi.shopreceipts.ReceiptsOfferedEvent
 import io.github.psm8.kcalibi.shopreceipts.Shop
+import io.github.psm8.kcalibi.shopreceipts.ShopConnectionRepository
+import io.github.psm8.kcalibi.shopreceipts.ShopError
+import io.github.psm8.kcalibi.shopreceipts.ShopReceiptService
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestPipeline
 import kotlin.test.AfterTest
@@ -90,7 +90,7 @@ class ShopReceiptsViewModelTest {
                     kcalibiModule,
                     receiptFoodFakes(eventStore),
                     module {
-                        single(named("BiedronkaHttpClient")) { client }
+                        single(named("ShopHttpClient")) { client }
                         single<DataStore<Preferences>> { preferences }
                         single<Clock> { Clock.System }
                         single { DailyGoalService(get(), get()) }
@@ -100,7 +100,7 @@ class ShopReceiptsViewModelTest {
                 )
             }
             .koin
-    private lateinit var service: BiedronkaReceiptService
+    private lateinit var service: ShopReceiptService
     private val yoghurt = ownYoghurt.toSnapshot()
 
     /** What every food the user picks turns out to be. */
@@ -113,7 +113,7 @@ class ShopReceiptsViewModelTest {
     private val viewModel by lazy {
         ShopReceiptsViewModel(
             service,
-            koin.get<BiedronkaConnectionRepository>(),
+            koin.get<ShopConnectionRepository>(),
             koin.get(),
             koin.get(),
             loadFood = {
@@ -143,15 +143,15 @@ class ShopReceiptsViewModelTest {
 
     @Test
     fun finishLogin_closesThePageAtOnceAndSaysWhenItFailed() = runTest {
-        viewModel.openLogin()
+        viewModel.openLogin(Shop.Biedronka)
 
         viewModel.finishLogin("app://cma20.biedronka.pl?code=made.up")
 
-        assertNull(state { it.login.isRunning }.login.page)
+        assertNull(state { it.login.isRunning }.loginPage)
 
         connectionBreaks.complete(Unit)
         val login = state { !it.login.isRunning }.login
-        assertEquals(BiedronkaError.ConnectionLost, login.error)
+        assertEquals(ShopError.ConnectionLost, login.error)
         assertNull(login.page)
     }
 
@@ -159,7 +159,7 @@ class ShopReceiptsViewModelTest {
     fun disconnect_deletesTheLogin() = runTest {
         connectedAndJustChecked()
 
-        viewModel.disconnect()
+        viewModel.disconnect(Shop.Biedronka)
 
         assertEquals(emptyPreferences(), preferences.data.value)
     }
@@ -169,9 +169,9 @@ class ShopReceiptsViewModelTest {
         connectedAndJustChecked()
         connectionBreaks.complete(Unit)
 
-        viewModel.checkForReceipts()
+        viewModel.checkForReceipts(Shop.Biedronka)
 
-        val _ = service.isDownloading.first { !it }
+        val _ = service.downloading.first { it.isEmpty() }
         assertEquals(1, requests.value)
     }
 
@@ -388,7 +388,7 @@ class ShopReceiptsViewModelTest {
         val _ = line("1") { it is LineOutcome.Added }
         storeYoghurt("2")
 
-        viewModel.checkForReceipts()
+        viewModel.checkForReceipts(Shop.Biedronka)
 
         val _ = line("2") { it is LineOutcome.Added }
     }
@@ -432,7 +432,7 @@ class ShopReceiptsViewModelTest {
     fun confirm_addsTheTickedLinesAndMarksTheOthersAsNotMine() = runTest {
         storeYoghurt("1", needsConfirmation = true)
         storeYoghurt("2", needsConfirmation = true)
-        viewModel.checkForReceipts()
+        viewModel.checkForReceipts(Shop.Biedronka)
         val _ = line("1") { it is LineOutcome.Unconfirmed }
         val unticked = line("2") { it is LineOutcome.Unconfirmed }
 
@@ -498,6 +498,9 @@ class ShopReceiptsViewModelTest {
 
     private suspend fun state(condition: (ShopReceiptsUiState) -> Boolean) =
         viewModel.uiState.first { it != null && condition(it) }!!
+
+    private val ShopReceiptsUiState.login
+        get() = shops.single { it.shop == Shop.Biedronka }.login
 
     private suspend fun connectedAndJustChecked() {
         val _ = preferences.edit {

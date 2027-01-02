@@ -7,16 +7,16 @@ enum class ShopProblem {
     ShopNotWorking,
 }
 
-fun BiedronkaError.toShopProblem(): ShopProblem =
+fun ShopError.toShopProblem(): ShopProblem =
     when (this) {
         // Also the answer when the saved login cannot be decrypted.
-        BiedronkaError.NotConnected,
-        BiedronkaError.LoginRejected,
-        BiedronkaError.LoginNotSaved -> ShopProblem.LoginExpired
-        BiedronkaError.NoConnection,
-        BiedronkaError.ConnectionLost -> ShopProblem.NoConnection
-        BiedronkaError.BlockedByBotProtection,
-        BiedronkaError.UnknownAnswer,
-        BiedronkaError.NoReceipt,
-        is BiedronkaError.HttpStatus -> ShopProblem.ShopNotWorking
+        ShopError.NotConnected,
+        ShopError.LoginRejected,
+        ShopError.LoginNotSaved -> ShopProblem.LoginExpired
+        ShopError.NoConnection,
+        ShopError.ConnectionLost -> ShopProblem.NoConnection
+        ShopError.BlockedByBotProtection,
+        ShopError.UnknownAnswer,
+        ShopError.NoReceipt,
+        is ShopError.HttpStatus -> ShopProblem.ShopNotWorking
     }

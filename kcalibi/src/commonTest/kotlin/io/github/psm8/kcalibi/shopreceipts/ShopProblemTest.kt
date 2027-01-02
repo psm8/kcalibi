@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 class ShopProblemTest {
     @Test
     fun loginThatCannotBeReadOrSaved_isExpired_becauseLoggingInAgainHelps() {
-        assertEquals(ShopProblem.LoginExpired, BiedronkaError.NotConnected.toShopProblem())
-        assertEquals(ShopProblem.LoginExpired, BiedronkaError.LoginNotSaved.toShopProblem())
+        assertEquals(ShopProblem.LoginExpired, ShopError.NotConnected.toShopProblem())
+        assertEquals(ShopProblem.LoginExpired, ShopError.LoginNotSaved.toShopProblem())
     }
 }

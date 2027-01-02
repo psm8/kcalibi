@@ -3,9 +3,6 @@ package io.github.psm8.kcalibi.features.shopreceipts
 import androidx.compose.runtime.*
 import io.github.psm8.kcalibi.features.assumedeating.UnchosenUsePeriod
 import io.github.psm8.kcalibi.receiptmatching.NameSuggestion
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaConnection
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaError
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaLogin
 import io.github.psm8.kcalibi.shopreceipts.LineOutcome
 import io.github.psm8.kcalibi.shopreceipts.ProductMatch
 import io.github.psm8.kcalibi.shopreceipts.Receipt
@@ -14,6 +11,10 @@ import io.github.psm8.kcalibi.shopreceipts.ReceiptId
 import io.github.psm8.kcalibi.shopreceipts.ReceiptLine
 import io.github.psm8.kcalibi.shopreceipts.ReceiptLineId
 import io.github.psm8.kcalibi.shopreceipts.ReceiptOffer
+import io.github.psm8.kcalibi.shopreceipts.Shop
+import io.github.psm8.kcalibi.shopreceipts.ShopConnection
+import io.github.psm8.kcalibi.shopreceipts.ShopError
+import io.github.psm8.kcalibi.shopreceipts.ShopLogin
 import io.github.psm8.kcalibi.shopreceipts.ShopProblem
 import io.github.psm8.kcalibi.shopreceipts.StoredReceipt
 import io.github.psm8.kcalibi.shopreceipts.toShopProblem
@@ -27,9 +28,9 @@ import kotlin.time.Instant
  */
 @Immutable
 internal data class LoginUiState(
-    val page: BiedronkaLogin? = null,
+    val page: ShopLogin? = null,
     val isRunning: Boolean = false,
-    val error: BiedronkaError? = null,
+    val error: ShopError? = null,
 )
 
 /**
@@ -40,29 +41,41 @@ internal data class LoginUiState(
  *   app was killed during the very first check.
  */
 @Immutable
-internal data class ShopReceiptsUiState(
+internal data class ShopUiState(
+    val shop: Shop,
     val login: LoginUiState,
     val isConnected: Boolean,
     val needsLogin: Boolean,
     val isBusy: Boolean,
     val problem: ShopProblem?,
     val checkedAt: Instant?,
-    val receipts: ReceiptsUiState,
     val missing: Int,
     val hasNoReceipts: Boolean,
-    val asksBeforeAdding: Boolean,
 )
+
+/** @property shops all that can be connected. */
+@Immutable
+internal data class ShopReceiptsUiState(
+    val shops: List<ShopUiState>,
+    val receipts: ReceiptsUiState,
+    val asksBeforeAdding: Boolean,
+) {
+    val loginPage: ShopLogin?
+        get() = shops.firstNotNullOfOrNull { it.login.page }
+}
 
 /**
  * @property offered those the user is asked about, newest first.
  * @property readable the others, those with lines to confirm first, then newest first.
  * @property unreadable how many more are stored, but in a form the app does not know.
+ * @property shops those that any of them is from.
  */
 @Immutable
 internal data class ReceiptsUiState(
     val offered: List<OfferedReceipt>,
     val readable: List<ReadableReceipt>,
     val unreadable: Int,
+    val shops: Set<Shop>,
 ) {
     val ticked: Int
         get() = offered.count { it.isTicked }
@@ -140,6 +153,7 @@ internal fun receiptsUiState(
                         .thenByDescending { it.receipt.date }
                 ),
         unreadable = stored.count { it.receipt == null },
+        shops = stored.map { it.id.shop }.toSet(),
     )
 
 private fun StoredReceipt.toOffered(unticked: Set<ReceiptId>): OfferedReceipt? {
@@ -177,28 +191,47 @@ private fun StoredReceipt.toReadable(
 }
 
 internal fun shopReceiptsUiState(
-    login: LoginUiState,
-    connection: BiedronkaConnection?,
-    isDownloading: Boolean,
+    logins: Map<Shop, LoginUiState>,
+    connections: Map<Shop, ShopConnection>,
+    downloading: Set<Shop>,
     receipts: ReceiptsUiState,
     asksBeforeAdding: Boolean,
 ): ShopReceiptsUiState =
     ShopReceiptsUiState(
+        shops =
+            Shop.entries.map {
+                shopUiState(
+                    it,
+                    logins[it] ?: LoginUiState(),
+                    connections[it],
+                    isDownloading = it in downloading,
+                    hasReceipts = it in receipts.shops,
+                )
+            },
+        receipts = receipts,
+        asksBeforeAdding = asksBeforeAdding,
+    )
+
+private fun shopUiState(
+    shop: Shop,
+    login: LoginUiState,
+    connection: ShopConnection?,
+    isDownloading: Boolean,
+    hasReceipts: Boolean,
+) =
+    ShopUiState(
+        shop = shop,
         login = login,
         isConnected = connection != null,
         needsLogin = connection == null || connection.problem == ShopProblem.LoginExpired,
         isBusy = login.isRunning || isDownloading,
         problem = login.error?.toShopProblem() ?: connection?.problem,
         checkedAt = connection?.checkedAt,
-        receipts = receipts,
         missing = connection?.missing.orEmpty().size,
         hasNoReceipts =
-            receipts.offered.isEmpty() &&
-                receipts.readable.isEmpty() &&
-                receipts.unreadable == 0 &&
+            !hasReceipts &&
                 !isDownloading &&
                 connection?.checkedAt != null &&
                 connection.problem == null &&
                 connection.missing.isEmpty(),
-        asksBeforeAdding = asksBeforeAdding,
     )

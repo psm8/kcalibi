@@ -62,10 +62,11 @@ internal fun ReceiptLine.toSentLine(shop: Shop, date: LocalDate): SentLine? {
         shop =
             when (shop) {
                 Shop.Biedronka -> "biedronka"
+                Shop.Lidl -> "lidl"
             },
         name = name,
         barcode = sentBarcode,
-        productNumber = if (sentBarcode == null) barcode?.code?.readable(MAX_LINE_TEXT) else null,
+        productNumber = if (sentBarcode == null) shopsOwnNumber?.readable(MAX_LINE_TEXT) else null,
         amount = amount,
         perKilogram = isWeighed,
         price = unitPrice,

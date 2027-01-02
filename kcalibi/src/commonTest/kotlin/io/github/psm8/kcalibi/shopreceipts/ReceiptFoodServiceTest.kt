@@ -1257,6 +1257,37 @@ class ReceiptFoodServiceTest {
     }
 
     @Test
+    fun lidlProduct_waitsTheFirstTimeAndIsAddedWithoutAskingTheNextTime() = runFoodTest {
+        publicProduct(YOGHURT, "Public yoghurt", pack = "400 g")
+        suspend fun TestScope.downloadFromLidl(number: String, name: String) {
+            val ticket =
+                """{"date": "$RECEIPT_DATE", "totalAmount": 2.0, "itemsLine": [{"name": "$name",
+                    "codeInput": "$YOGHURT", "quantity": "1", "originalAmount": "2,00"}]}"""
+            storeReceiptEvent(
+                ReceiptDownloadedEvent(ReceiptId(Shop.Lidl, number), ticket, connectedAt)
+            )
+            addFood()
+        }
+
+        downloadFromLidl("first", "Rolls")
+        assertEquals(listOf<LineOutcome>(LineOutcome.NoPublicBarcode), outcomes("first"))
+        assertEquals(1, service.unmatchedLines.first())
+        // Its number looks like a barcode.
+        assertEquals(emptyList(), databases.requests)
+
+        service.match(ReceiptLineId(ReceiptId(Shop.Lidl, "first"), 0), rolls)
+        advanceUntilIdle()
+        // The number tells that it is the same product.
+        downloadFromLidl("second", "Fresh rolls")
+        assertEquals(0, service.unmatchedLines.first())
+        assertEquals(listOf("Rolls", "Rolls"), batches().map { it.name })
+
+        // For Biedronka the same number is another product.
+        download("3", line(YOGHURT))
+        assertEquals(1, batches().count { it.name == "Public yoghurt" })
+    }
+
+    @Test
     fun unmatchedLines_areThoseTheUserCanSayWhatTheyAre() = runFoodTest {
         publicProduct(MILK, "Milk", pack = "900 g", kcal = null)
         publicProduct(YOGHURT, "Yoghurt", pack = null)

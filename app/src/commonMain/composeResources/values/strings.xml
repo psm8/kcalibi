@@ -546,19 +546,24 @@
 
     <string name="headline_shop_receipts" description="Settings entry and screen with receipts downloaded from a shop's loyalty account">Shop receipts</string>
     <string name="headline_biedronka" translatable="false">Biedronka</string>
+    <string name="headline_lidl" translatable="false">Lidl</string>
     <string name="headline_log_in_to_biedronka">Log in to Biedronka</string>
+    <string name="headline_log_in_to_lidl">Log in to Lidl</string>
     <string name="description_connect_biedronka">Log in once with the account you use in the Biedronka app. Your new receipts then appear here when you open Kcalibi. The login is kept encrypted on this phone.</string>
+    <string name="description_connect_lidl">Log in once with the account you use in the Lidl Plus app. Your new receipts then appear here when you open Kcalibi. The login is kept encrypted on this phone.</string>
     <string name="action_connect_shop" description="Button that opens the login page of a shop">Connect</string>
     <string name="action_disconnect_shop" description="Button that removes the login to a shop">Disconnect</string>
     <string name="action_log_in_again">Log in again</string>
     <string name="action_check_for_receipts">Check for new receipts</string>
     <string name="question_disconnect_biedronka">Disconnect Biedronka?</string>
-    <string name="description_disconnect_biedronka">The login is deleted from this phone and no more receipts are downloaded. The receipts you already have stay.</string>
+    <string name="question_disconnect_lidl">Disconnect Lidl?</string>
+    <string name="description_disconnect_shop">The login is deleted from this phone and no more receipts are downloaded. The receipts you already have stay.</string>
     <string name="neutral_connected" description="A shop account is connected">Connected</string>
     <string name="neutral_checking_for_receipts">Checking for new receipts…</string>
     <string name="neutral_logging_in">Logging in…</string>
     <string name="neutral_last_checked" description="%1$s is a date and time">Last checked: %1$s</string>
-    <string name="neutral_no_receipts">No receipts yet. Scan your Moja Biedronka card when you shop, and the receipt appears here.</string>
+    <string name="neutral_no_biedronka_receipts">No receipts yet. Scan your Moja Biedronka card when you shop, and the receipt appears here.</string>
+    <string name="neutral_no_lidl_receipts">No receipts yet. Scan your Lidl Plus card when you shop, and the receipt appears here.</string>
     <plurals name="neutral_products_on_receipt">
         <item quantity="one">%1$d product</item>
         <item quantity="other">%1$d products</item>
@@ -575,6 +580,7 @@
     <string name="neutral_bought_kilograms" description="%1$s is the weight that was bought, such as 0.62">%1$s kg</string>
     <string name="neutral_with_discount" description="%1$s is the amount bought, such as 2 pcs, and %2$s the discount, such as 1.50 zł">%1$s, discount %2$s</string>
     <string name="neutral_bottle_deposits" description="Line on a receipt with the money paid or returned for bottles">Bottle deposits</string>
+    <string name="neutral_receipt_discount" description="Line on a receipt with the money taken off all products together">Discount on the whole purchase</string>
     <string name="question_add_bought_food" description="Title above receipts from before the shop was connected">Add food you already bought?</string>
     <string name="description_add_bought_food">Food from the ticked receipts counts from the day you bought it, unless the receipt says otherwise. Unticked receipts are never added.</string>
     <string name="neutral_counted_as_bought_today" description="Under the date of a receipt older than 7 days">Its food counts as bought today</string>
@@ -597,13 +603,16 @@
         <item quantity="other">%1$d receipts wait for you to confirm their food</item>
     </plurals>
     <string name="neutral_line_unconfirmed" description="Under a receipt line. %1$s is the food, amount and calories, such as Skyr, 800 g, 520 kcal">Not added yet: %1$s</string>
-    <string name="error_biedronka_login_failed">The login did not work. Try again.</string>
+    <string name="error_shop_login_failed">The login did not work. Try again.</string>
     <string name="error_biedronka_login_expired">Biedronka has logged you out</string>
+    <string name="error_lidl_login_expired">Lidl has logged you out</string>
     <string name="error_biedronka_no_connection">Biedronka could not be reached</string>
+    <string name="error_lidl_no_connection">Lidl could not be reached</string>
     <string name="error_biedronka_not_working">Biedronka receipts do not work at the moment</string>
-    <string name="description_biedronka_login_expired">Log in again to get your new receipts.</string>
-    <string name="description_biedronka_no_connection">New receipts may be missing. Check your internet connection.</string>
-    <string name="description_biedronka_not_working">New receipts may be missing. The app tries again when you open it later.</string>
+    <string name="error_lidl_not_working">Lidl receipts do not work at the moment</string>
+    <string name="description_shop_login_expired">Log in again to get your new receipts.</string>
+    <string name="description_shop_no_connection">New receipts may be missing. Check your internet connection.</string>
+    <string name="description_shop_not_working">New receipts may be missing. The app tries again when you open it later.</string>
     <string name="neutral_line_added" description="Under a receipt line. %1$s is the food, amount and calories, such as Skyr, 800 g, 520 kcal">Added to the stash: %1$s</string>
     <string name="neutral_line_not_mine" description="Under a receipt line. %1$s is the food, amount and calories, such as Skyr, 800 g, 520 kcal">Not yours, so it is not in the stash: %1$s</string>
     <string name="neutral_line_nothing_left" description="Under a receipt line that is the user's again. %1$s is the food that was found">Not added, because nothing was left: %1$s</string>

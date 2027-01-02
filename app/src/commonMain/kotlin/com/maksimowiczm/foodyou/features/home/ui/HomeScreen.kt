@@ -557,7 +557,7 @@ fun HomeScreenContent(
                         DisposableEffect(
                             uiState.homeCardsOrder,
                             uiState.stashCard == null,
-                            uiState.shopProblem == null,
+                            uiState.shopProblems.keys,
                             uiState.unmatchedLines == 0,
                             uiState.addedFromReceipts.isEmpty(),
                             uiState.unconfirmedReceipts == 0,
@@ -590,10 +590,11 @@ fun HomeScreenContent(
                                 ),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            uiState.shopProblem?.let {
-                                item(key = "ShopProblem") {
+                            uiState.shopProblems.forEach { (shop, problem) ->
+                                item(key = "ShopProblem${shop.name}") {
                                     ShopProblemCard(
-                                        problem = it,
+                                        shop = shop,
+                                        problem = problem,
                                         contentPadding = PaddingValues(horizontal = 16.dp),
                                         onOpen = onShopReceipts,
                                     )

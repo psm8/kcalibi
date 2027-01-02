@@ -14,16 +14,20 @@ import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
-/** Where the shop's page sends the user after a login. */
-internal const val REDIRECT = "app://cma20.biedronka.pl?code=made.up"
+internal val BIEDRONKA_TOKEN_PATH = BIEDRONKA_LOGIN.tokenPath
 
-internal suspend fun BiedronkaConnectionRepository.connect(
+internal const val LIDL_REDIRECT = "com.lidlplus.app://callback?code=made.up&state=1"
+
+/** Where the shop's page sends the user after a login. */
+internal const val BIEDRONKA_REDIRECT = "app://cma20.biedronka.pl?code=made.up"
+
+internal suspend fun ShopConnectionRepository.connectBiedronka(
     access: String = "access",
     refresh: String = "refresh",
-) = update { connection(access, refresh) }
+) = update(Shop.Biedronka) { connection(access, refresh) }
 
 internal fun connection(access: String, refresh: String) =
-    BiedronkaConnection(BiedronkaTokens(access, refresh).encrypt(ReversingCrypto))
+    ShopConnection(ShopTokens(access, refresh).encrypt(ReversingCrypto))
 
 /** Keeps what is written to the [logger]. */
 internal class RecordingLogWriter : LogWriter() {
@@ -46,10 +50,12 @@ internal class Request(
     val authorization: String?,
     val userAgent: String?,
     val body: String,
-)
+) {
+    val isForTokens = path == BIEDRONKA_TOKEN_PATH || path == LIDL_LOGIN.tokenPath
+}
 
-/** Stands in for the shop on this computer. [answer] can block, as each request has a thread. */
-internal class FakeBiedronka(private val answer: (Request) -> Answer) : AutoCloseable {
+/** Stands in for a shop on this computer. [answer] can block, as each request has a thread. */
+internal class FakeShop(private val answer: (Request) -> Answer) : AutoCloseable {
     private val threads = Executors.newCachedThreadPool()
     private val server =
         HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
@@ -63,24 +69,21 @@ internal class FakeBiedronka(private val answer: (Request) -> Answer) : AutoClos
 
     /** The requests for new tokens. */
     val tokenRequests
-        get() = requests.filter { it.path == TOKEN_PATH }
+        get() = requests.filter { it.isForTokens }
 
     /** The other requests. */
     val dataRequests
-        get() = requests.filter { it.path != TOKEN_PATH }
+        get() = requests.filter { !it.isForTokens }
 
-    fun connectionService(
-        client: HttpClient,
-        repository: BiedronkaConnectionRepository,
+    fun biedronkaClient(
+        http: HttpClient,
+        repository: ShopConnectionRepository,
         crypto: SoftwareCrypto = ReversingCrypto,
         logger: Logger = Logger,
-    ) =
-        BiedronkaConnectionService(
-            BiedronkaApi(client, address, address),
-            repository,
-            crypto,
-            logger,
-        )
+    ) = ShopClient(BiedronkaApi(http, address, address), repository, crypto, logger)
+
+    fun lidlClient(http: HttpClient, repository: ShopConnectionRepository) =
+        ShopClient(LidlApi(http, address, address), repository, ReversingCrypto, Logger)
 
     private fun handle(exchange: HttpExchange) {
         val request =

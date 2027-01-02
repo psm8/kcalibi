@@ -21,8 +21,8 @@ import com.maksimowiczm.foodyou.common.infrastructure.network.NetworkConfig
 import com.maksimowiczm.foodyou.features.onboarding.Onboarding
 import com.maksimowiczm.foodyou.shared.ui.utility.LocalEnergyUnit
 import com.maksimowiczm.foodyou.shared.ui.utility.LocalNutrientsOrder
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaReceiptService
 import io.github.psm8.kcalibi.shopreceipts.ReceiptFoodService
+import io.github.psm8.kcalibi.shopreceipts.ShopReceiptService
 import io.github.vinceglb.filekit.coil.addPlatformFileSupport
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.UserAgent
@@ -36,7 +36,7 @@ fun FoodYouApp(
 ) {
     val appViewModel: AppViewModel = koinViewModel()
     val networkConfig: NetworkConfig = koinInject()
-    val receiptService: BiedronkaReceiptService = koinInject()
+    val receiptService: ShopReceiptService = koinInject()
     val receiptFoodService: ReceiptFoodService = koinInject()
 
     // Not an AppLaunchedEvent, because an app that is still in memory is not launched again when

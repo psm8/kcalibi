@@ -61,13 +61,13 @@ import io.github.psm8.kcalibi.features.stash.StashListViewModel
 import io.github.psm8.kcalibi.features.stash.addFoods
 import io.github.psm8.kcalibi.kcalibiModule
 import io.github.psm8.kcalibi.shopreceipts.Barcode
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaConnectionRepository
 import io.github.psm8.kcalibi.shopreceipts.DecidedLine
 import io.github.psm8.kcalibi.shopreceipts.LineOutcome
 import io.github.psm8.kcalibi.shopreceipts.ReceiptDownloadedEvent
 import io.github.psm8.kcalibi.shopreceipts.ReceiptId
 import io.github.psm8.kcalibi.shopreceipts.ReceiptLinesDecidedEvent
 import io.github.psm8.kcalibi.shopreceipts.Shop
+import io.github.psm8.kcalibi.shopreceipts.ShopConnectionRepository
 import io.github.psm8.kcalibi.shopreceipts.ShopProblem
 import io.github.psm8.kcalibi.shopreceipts.ShopProduct
 import io.github.psm8.kcalibi.stash.application.StashService
@@ -422,16 +422,25 @@ class AssumedFoodOnScreensTest {
 
     @Test
     fun home_shopLoginExpired_saysSoAndStillShowsTheMeals() = runScreenTest {
-        assertEquals(null, home(first).shopProblem)
+        assertEquals(emptyMap(), home(first).shopProblems)
         val _ = preferences.edit {
             it[byteArrayPreferencesKey("biedronka:accessToken")] = byteArrayOf(1)
             it[byteArrayPreferencesKey("biedronka:refreshToken")] = byteArrayOf(2)
             it[stringPreferencesKey("biedronka:problem")] = "LoginExpired"
+            it[byteArrayPreferencesKey("lidl:accessToken")] = byteArrayOf(1)
+            it[byteArrayPreferencesKey("lidl:refreshToken")] = byteArrayOf(2)
+            it[stringPreferencesKey("lidl:problem")] = "NoConnection"
         }
 
         val home = home(first)
 
-        assertEquals(ShopProblem.LoginExpired, home.shopProblem)
+        assertEquals(
+            mapOf(
+                Shop.Biedronka to ShopProblem.LoginExpired,
+                Shop.Lidl to ShopProblem.NoConnection,
+            ),
+            home.shopProblems,
+        )
         assertEquals(listOf(snacks.name), home.meals.map { (it as HomeMealState.Linked).name })
     }
 
@@ -515,7 +524,7 @@ class AssumedFoodOnScreensTest {
             stashService = stashService,
             preferencesRepository = DefaultCardsOrder,
             photoServerCredentialsRepository = FakeCredentialsRepository(),
-            biedronkaConnectionRepository = BiedronkaConnectionRepository(preferences),
+            shopConnectionRepository = ShopConnectionRepository(preferences),
             receiptFoodService = koin.get(),
             clock = clock,
         )

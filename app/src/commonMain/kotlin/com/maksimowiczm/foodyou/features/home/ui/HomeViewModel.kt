@@ -28,8 +28,8 @@ import io.github.psm8.kcalibi.features.assumedeating.DayFood
 import io.github.psm8.kcalibi.features.assumedeating.DayFoodQuery
 import io.github.psm8.kcalibi.features.stash.stashCardUiState
 import io.github.psm8.kcalibi.photologging.domain.PhotoServerCredentialsRepository
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaConnectionRepository
 import io.github.psm8.kcalibi.shopreceipts.ReceiptFoodService
+import io.github.psm8.kcalibi.shopreceipts.ShopConnectionRepository
 import io.github.psm8.kcalibi.stash.application.StashService
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -63,7 +63,7 @@ class HomeViewModel(
     stashService: StashService,
     preferencesRepository: UserPreferencesRepository,
     photoServerCredentialsRepository: PhotoServerCredentialsRepository,
-    biedronkaConnectionRepository: BiedronkaConnectionRepository,
+    shopConnectionRepository: ShopConnectionRepository,
     receiptFoodService: ReceiptFoodService,
     clock: Clock,
 ) : ViewModel() {
@@ -194,8 +194,13 @@ class HomeViewModel(
             .combine(photoServerCredentialsRepository.observe()) { state, credentials ->
                 state.copy(hasPhotoServer = credentials != null)
             }
-            .combine(biedronkaConnectionRepository.observe()) { state, connection ->
-                state.copy(shopProblem = connection?.problem)
+            .combine(shopConnectionRepository.observe()) { state, connections ->
+                state.copy(
+                    shopProblems =
+                        connections.entries
+                            .mapNotNull { (shop, it) -> it.problem?.let { shop to it } }
+                            .toMap()
+                )
             }
             .combine(addedAndUnconfirmed) { state, (added, unconfirmed) ->
                 state.copy(addedFromReceipts = added, unconfirmedReceipts = unconfirmed)

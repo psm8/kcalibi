@@ -8,8 +8,6 @@ import com.maksimowiczm.foodyou.userproduct.domain.toSnapshot
 import io.github.psm8.kcalibi.features.assumedeating.UnchosenUsePeriod
 import io.github.psm8.kcalibi.receiptmatching.NameSuggestion
 import io.github.psm8.kcalibi.shopreceipts.Barcode
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaConnection
-import io.github.psm8.kcalibi.shopreceipts.BiedronkaError
 import io.github.psm8.kcalibi.shopreceipts.KnownLine
 import io.github.psm8.kcalibi.shopreceipts.LineOutcome
 import io.github.psm8.kcalibi.shopreceipts.Money
@@ -21,6 +19,9 @@ import io.github.psm8.kcalibi.shopreceipts.ReceiptLine
 import io.github.psm8.kcalibi.shopreceipts.ReceiptLineId
 import io.github.psm8.kcalibi.shopreceipts.ReceiptOffer
 import io.github.psm8.kcalibi.shopreceipts.Shop
+import io.github.psm8.kcalibi.shopreceipts.ShopConnection
+import io.github.psm8.kcalibi.shopreceipts.ShopError
+import io.github.psm8.kcalibi.shopreceipts.ShopLogin
 import io.github.psm8.kcalibi.shopreceipts.ShopProblem
 import io.github.psm8.kcalibi.shopreceipts.ShopProduct
 import io.github.psm8.kcalibi.shopreceipts.StoredReceipt
@@ -36,8 +37,8 @@ import kotlinx.datetime.LocalDateTime
 
 class ShopReceiptsUiStateTest {
     private val connection =
-        BiedronkaConnection(
-            BiedronkaConnection.EncryptedTokens(
+        ShopConnection(
+            ShopConnection.EncryptedTokens(
                 access = SoftwareEncrypted(byteArrayOf(1)),
                 refresh = SoftwareEncrypted(byteArrayOf(2)),
             )
@@ -76,7 +77,7 @@ class ShopReceiptsUiStateTest {
         )
         assertEquals(1, state.receipts.ticked)
         assertEquals(listOf("answered"), state.receipts.readable.map { it.id.number })
-        assertFalse(state(checked, stored = listOf(new)).hasNoReceipts)
+        assertFalse(shop(checked, stored = listOf(new)).hasNoReceipts)
     }
 
     @Test
@@ -240,12 +241,46 @@ class ShopReceiptsUiStateTest {
         val checkedAt = Instant.parse("2026-01-10T18:00:00Z")
         val checked = connection.copy(checkedAt = checkedAt, missing = setOf("1", "2"))
 
-        val state = state(checked, isDownloading = true)
+        val state = shop(checked, isDownloading = true)
 
         assertTrue(state.isBusy)
         assertEquals(checkedAt, state.checkedAt)
         assertEquals(2, state.missing)
-        assertFalse(state(checked).isBusy)
+        assertFalse(shop(checked).isBusy)
+    }
+
+    @Test
+    fun shops_eachHaveTheirOwnStateOnly() {
+        val checked = connection.copy(checkedAt = Instant.parse("2026-01-10T18:00:00Z"))
+        val page = ShopLogin(Shop.Lidl)
+
+        val state =
+            state(
+                logins = mapOf(Shop.Lidl to LoginUiState(page)),
+                connections =
+                    mapOf(
+                        Shop.Biedronka to checked,
+                        Shop.Lidl to
+                            checked.copy(
+                                problem = ShopProblem.LoginExpired,
+                                missing = setOf("1"),
+                            ),
+                    ),
+                downloading = setOf(Shop.Lidl),
+                stored =
+                    listOf(StoredReceipt(ReceiptId(Shop.Lidl, "1"), receipt = null, isNew = false)),
+            )
+
+        val (biedronka, lidl) = state.shops
+        assertEquals(ShopProblem.LoginExpired, lidl.problem)
+        assertEquals(listOf(true, true), listOf(lidl.needsLogin, lidl.isBusy))
+        assertEquals(1, lidl.missing)
+        assertEquals(null, biedronka.problem)
+        assertEquals(listOf(false, false), listOf(biedronka.needsLogin, biedronka.isBusy))
+        assertEquals(0, biedronka.missing)
+        // The only receipt is from the other one.
+        assertTrue(biedronka.hasNoReceipts)
+        assertEquals(page, state.loginPage)
     }
 
     @Test
@@ -253,41 +288,41 @@ class ShopReceiptsUiStateTest {
         val checked = connection.copy(checkedAt = Instant.parse("2026-01-10T18:00:00Z"))
         val unreadable = StoredReceipt(ReceiptId(Shop.Biedronka, "1"), null, isNew = false)
 
-        assertTrue(state(checked).hasNoReceipts)
-        assertFalse(state(connection).hasNoReceipts)
-        assertFalse(state(checked, isDownloading = true).hasNoReceipts)
-        assertFalse(state(checked.copy(problem = ShopProblem.ShopNotWorking)).hasNoReceipts)
-        assertFalse(state(checked.copy(missing = setOf("1"))).hasNoReceipts)
-        assertFalse(state(checked, stored = listOf(unreadable)).hasNoReceipts)
+        assertTrue(shop(checked).hasNoReceipts)
+        assertFalse(shop(connection).hasNoReceipts)
+        assertFalse(shop(checked, isDownloading = true).hasNoReceipts)
+        assertFalse(shop(checked.copy(problem = ShopProblem.ShopNotWorking)).hasNoReceipts)
+        assertFalse(shop(checked.copy(missing = setOf("1"))).hasNoReceipts)
+        assertFalse(shop(checked, stored = listOf(unreadable)).hasNoReceipts)
     }
 
     @Test
     fun expiredLogin_asksToLogInAgain_alsoAfterAFailedAttempt() {
         val expired = connection.copy(problem = ShopProblem.LoginExpired)
-        assertEquals(ShopProblem.LoginExpired, state(expired).problem)
-        assertTrue(state(expired).needsLogin)
+        assertEquals(ShopProblem.LoginExpired, shop(expired).problem)
+        assertTrue(shop(expired).needsLogin)
 
-        val failedAgain = state(expired, LoginUiState(error = BiedronkaError.ConnectionLost))
+        val failedAgain = shop(expired, LoginUiState(error = ShopError.ConnectionLost))
         assertEquals(ShopProblem.NoConnection, failedAgain.problem)
         assertTrue(failedAgain.needsLogin)
     }
 
     @Test
     fun otherProblem_canBeCheckedAgainWithoutALogin() {
-        assertFalse(state(connection.copy(problem = ShopProblem.NoConnection)).needsLogin)
-        assertFalse(state(connection.copy(problem = ShopProblem.ShopNotWorking)).needsLogin)
+        assertFalse(shop(connection.copy(problem = ShopProblem.NoConnection)).needsLogin)
+        assertFalse(shop(connection.copy(problem = ShopProblem.ShopNotWorking)).needsLogin)
     }
 
     @Test
     fun failedLogin_saysWhetherTheLoginOrTheShopIsToBlame() {
-        fun problemAfter(error: BiedronkaError) =
-            state(connection = null, LoginUiState(error = error)).problem
+        fun problemAfter(error: ShopError) =
+            shop(connection = null, LoginUiState(error = error)).problem
 
-        assertEquals(ShopProblem.LoginExpired, problemAfter(BiedronkaError.LoginRejected))
-        assertEquals(ShopProblem.NoConnection, problemAfter(BiedronkaError.NoConnection))
+        assertEquals(ShopProblem.LoginExpired, problemAfter(ShopError.LoginRejected))
+        assertEquals(ShopProblem.NoConnection, problemAfter(ShopError.NoConnection))
         assertEquals(
             ShopProblem.ShopNotWorking,
-            problemAfter(BiedronkaError.BlockedByBotProtection),
+            problemAfter(ShopError.BlockedByBotProtection),
         )
     }
 
@@ -297,17 +332,32 @@ class ShopReceiptsUiStateTest {
         assertEquals("-0.50 zł", Money(-50).text())
     }
 
-    private fun state(
-        connection: BiedronkaConnection? = this.connection,
+    private fun shop(
+        connection: ShopConnection? = this.connection,
         login: LoginUiState = LoginUiState(),
         isDownloading: Boolean = false,
+        stored: List<StoredReceipt> = emptyList(),
+    ) =
+        state(
+                logins = mapOf(Shop.Biedronka to login),
+                connections = connection?.let { mapOf(Shop.Biedronka to it) }.orEmpty(),
+                downloading = if (isDownloading) setOf(Shop.Biedronka) else emptySet(),
+                stored = stored,
+            )
+            .shops
+            .single { it.shop == Shop.Biedronka }
+
+    private fun state(
+        logins: Map<Shop, LoginUiState> = emptyMap(),
+        connections: Map<Shop, ShopConnection> = emptyMap(),
+        downloading: Set<Shop> = emptySet(),
         stored: List<StoredReceipt> = emptyList(),
         unticked: Set<ReceiptId> = emptySet(),
     ) =
         shopReceiptsUiState(
-            login,
-            connection,
-            isDownloading,
+            logins,
+            connections,
+            downloading,
             receiptsUiState(
                 stored,
                 ReceiptFood(),

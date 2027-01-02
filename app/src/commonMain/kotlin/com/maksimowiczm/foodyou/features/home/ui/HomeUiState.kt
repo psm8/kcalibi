@@ -12,6 +12,7 @@ import com.maksimowiczm.foodyou.mealplan.domain.MealId
 import io.github.psm8.kcalibi.assumedeating.AssumedPortion
 import io.github.psm8.kcalibi.dailygoal.DailyGoals
 import io.github.psm8.kcalibi.features.stash.StashCardUiState
+import io.github.psm8.kcalibi.shopreceipts.Shop
 import io.github.psm8.kcalibi.shopreceipts.ShopProblem
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -21,7 +22,7 @@ import kotlinx.serialization.Serializable
  * @property date the selected day, which [meals] and [activeMealId] belong to.
  * @property currentMeal the meal of today that fits the time of day, whatever day is selected. Null
  *   until it is loaded.
- * @property shopProblem why receipts of the connected shop are missing.
+ * @property shopProblems why receipts of connected shops are missing.
  * @property unmatchedLines how many receipt lines wait for the user to say what they are.
  * @property addedFromReceipts the food that receipts added to the stash today.
  * @property unconfirmedReceipts how many receipts wait for the user to confirm their food.
@@ -38,7 +39,7 @@ data class HomeUiState(
     val stashCard: StashCardUiState? = null,
     val dailyGoals: DailyGoals = DailyGoals(),
     val hasPhotoServer: Boolean = false,
-    val shopProblem: ShopProblem? = null,
+    val shopProblems: Map<Shop, ShopProblem> = emptyMap(),
     val unmatchedLines: Int = 0,
     val addedFromReceipts: List<MeasuredFoodSnapshot> = emptyList(),
     val unconfirmedReceipts: Int = 0,
