@@ -16,7 +16,7 @@ internal fun Module.shopReceipts() {
     // Not a factory: the running downloads, the locks of the logins and the app version that
     // Biedronka named live in the instance.
     single {
-        val apis = listOf(BiedronkaApi(get(httpClientQualifier)))
+        val apis = listOf(BiedronkaApi(get(httpClientQualifier)), LidlApi(get(httpClientQualifier)))
         ShopReceiptService(
             apis.map { ShopClient(it, get(), get(), get()) },
             get(),

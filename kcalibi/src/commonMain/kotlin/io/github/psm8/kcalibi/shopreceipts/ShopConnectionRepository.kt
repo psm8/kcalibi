@@ -74,6 +74,7 @@ class ShopConnectionRepository(private val dataStore: DataStore<Preferences>) {
             get() =
                 when (this) {
                     Shop.Biedronka -> Keys("biedronka")
+                    Shop.Lidl -> Keys("lidl")
                 }
     }
 }

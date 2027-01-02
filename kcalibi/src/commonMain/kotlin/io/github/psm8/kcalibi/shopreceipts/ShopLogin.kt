@@ -26,6 +26,7 @@ internal val Shop.loginClient: LoginClient
     get() =
         when (this) {
             Shop.Biedronka -> BIEDRONKA_LOGIN
+            Shop.Lidl -> LIDL_LOGIN
         }
 
 /**

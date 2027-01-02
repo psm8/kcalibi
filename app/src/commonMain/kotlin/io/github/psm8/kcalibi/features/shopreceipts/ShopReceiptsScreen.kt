@@ -504,7 +504,7 @@ private fun ReceiptCard(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     lines.forEach { Line(it, onNotMine, onMine, onMatch) }
-                    Deposits(receipt)
+                    DepositsAndDiscount(receipt)
                 }
             }
         }
@@ -619,11 +619,16 @@ internal fun Line(
 
 /** So that the lines add up to the total. */
 @Composable
-internal fun Deposits(receipt: Receipt) {
+internal fun DepositsAndDiscount(receipt: Receipt) {
     if (receipt.deposits.grosze != 0L)
         NameAndPrice(
             name = stringResource(Res.string.neutral_bottle_deposits),
             price = receipt.deposits,
+        )
+    if (receipt.discount.grosze != 0L)
+        NameAndPrice(
+            name = stringResource(Res.string.neutral_receipt_discount),
+            price = Money(-receipt.discount.grosze),
         )
 }
 

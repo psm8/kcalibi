@@ -21,6 +21,7 @@ import io.github.psm8.kcalibi.shopreceipts.ReceiptOffer
 import io.github.psm8.kcalibi.shopreceipts.Shop
 import io.github.psm8.kcalibi.shopreceipts.ShopConnection
 import io.github.psm8.kcalibi.shopreceipts.ShopError
+import io.github.psm8.kcalibi.shopreceipts.ShopLogin
 import io.github.psm8.kcalibi.shopreceipts.ShopProblem
 import io.github.psm8.kcalibi.shopreceipts.ShopProduct
 import io.github.psm8.kcalibi.shopreceipts.StoredReceipt
@@ -246,6 +247,40 @@ class ShopReceiptsUiStateTest {
         assertEquals(checkedAt, state.checkedAt)
         assertEquals(2, state.missing)
         assertFalse(shop(checked).isBusy)
+    }
+
+    @Test
+    fun shops_eachHaveTheirOwnStateOnly() {
+        val checked = connection.copy(checkedAt = Instant.parse("2026-01-10T18:00:00Z"))
+        val page = ShopLogin(Shop.Lidl)
+
+        val state =
+            state(
+                logins = mapOf(Shop.Lidl to LoginUiState(page)),
+                connections =
+                    mapOf(
+                        Shop.Biedronka to checked,
+                        Shop.Lidl to
+                            checked.copy(
+                                problem = ShopProblem.LoginExpired,
+                                missing = setOf("1"),
+                            ),
+                    ),
+                downloading = setOf(Shop.Lidl),
+                stored =
+                    listOf(StoredReceipt(ReceiptId(Shop.Lidl, "1"), receipt = null, isNew = false)),
+            )
+
+        val (biedronka, lidl) = state.shops
+        assertEquals(ShopProblem.LoginExpired, lidl.problem)
+        assertEquals(listOf(true, true), listOf(lidl.needsLogin, lidl.isBusy))
+        assertEquals(1, lidl.missing)
+        assertEquals(null, biedronka.problem)
+        assertEquals(listOf(false, false), listOf(biedronka.needsLogin, biedronka.isBusy))
+        assertEquals(0, biedronka.missing)
+        // The only receipt is from the other one.
+        assertTrue(biedronka.hasNoReceipts)
+        assertEquals(page, state.loginPage)
     }
 
     @Test

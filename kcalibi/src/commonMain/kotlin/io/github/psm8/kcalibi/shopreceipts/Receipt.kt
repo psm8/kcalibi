@@ -10,12 +10,14 @@ import kotlinx.serialization.Serializable
  *
  * @property date when it was paid by the clock in the shop.
  * @property deposits bottle deposits paid, less those returned.
+ * @property discount what was taken off the whole receipt, besides the discounts of its lines.
  */
 data class Receipt(
     val date: LocalDateTime,
     val lines: List<ReceiptLine>,
     val deposits: Money,
     val total: Money,
+    val discount: Money = Money(0),
 )
 
 /**
@@ -24,6 +26,8 @@ data class Receipt(
  * @property amount in kilograms when [isWeighed], otherwise in pieces.
  * @property price of the whole amount, before [discount].
  * @property discount never negative.
+ * @property productNumber the shop's own number, when the shop sends it instead of a [barcode]. It
+ *   can look like one, but means nothing in a public database.
  */
 data class ReceiptLine(
     val number: Int,
@@ -33,6 +37,7 @@ data class ReceiptLine(
     val isWeighed: Boolean,
     val price: Money,
     val discount: Money,
+    val productNumber: String? = null,
 ) {
     val paid: Money
         get() = Money(price.grosze - discount.grosze)

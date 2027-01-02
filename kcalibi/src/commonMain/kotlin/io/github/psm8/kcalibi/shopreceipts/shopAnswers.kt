@@ -2,6 +2,7 @@ package io.github.psm8.kcalibi.shopreceipts
 
 import kotlin.math.roundToLong
 import kotlin.time.Instant
+import kotlinx.datetime.DateTimeArithmeticException
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -14,13 +15,20 @@ import kotlinx.serialization.json.contentOrNull
 // The shops send many more fields, among them the card and the cashier.
 internal val shopJson = Json { ignoreUnknownKeys = true }
 
-/** Null for an unknown form. Not logged, because the message quotes the [answer]. */
-internal inline fun <reified T> Json.decodeOrNull(answer: String): T? =
+/** Null for an unknown form. Not logged, because the message quotes what was read. */
+internal inline fun <T> readOrNull(read: () -> T): T? =
     try {
-        decodeFromString<T>(answer)
+        read()
     } catch (_: IllegalArgumentException) {
         null
+    } catch (_: DateTimeArithmeticException) {
+        // The date is too far away.
+        null
     }
+
+internal inline fun <reified T> Json.decodeOrNull(answer: String): T? = readOrNull {
+    decodeFromString<T>(answer)
+}
 
 internal val SHOP_TIME_ZONE = TimeZone.of("Europe/Warsaw")
 

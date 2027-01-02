@@ -24,9 +24,13 @@ sealed interface ShopProduct {
     data class Named(val shop: Shop, val name: String) : ShopProduct
 }
 
+/** Null for a product without any code. */
+internal val ReceiptLine.numberOfShop: String?
+    get() = barcode?.code ?: productNumber
+
 internal fun ReceiptLine.productIn(shop: Shop): ShopProduct =
     publicBarcode?.let { ShopProduct.Public(it.longestForm) }
-        ?: barcode?.let { ShopProduct.Numbered(shop, it.code) }
+        ?: numberOfShop?.let { ShopProduct.Numbered(shop, it) }
         ?: ShopProduct.Named(shop, name)
 
 /** What the user or a barcode said a shop's product is. Stored under fixed names. See ADR-0003. */

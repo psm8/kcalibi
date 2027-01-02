@@ -51,6 +51,20 @@ class ReceiptEventMappingTest {
     }
 
     @Test
+    fun receiptOfLidl_keepsStoredFormat() {
+        assertStored(
+            """
+            {
+                "type": "kcalibi.receipt-downloaded",
+                "receiptId": {"shop": "lidl", "number": "7"},
+                "content": "{}"
+            }
+            """,
+            ReceiptDownloadedEvent(ReceiptId(Shop.Lidl, "7"), "{}"),
+        )
+    }
+
+    @Test
     fun receiptsOfferedAndChosen_keepStoredFormat() {
         val first = ReceiptId(Shop.Biedronka, "7")
         val second = ReceiptId(Shop.Biedronka, "8")

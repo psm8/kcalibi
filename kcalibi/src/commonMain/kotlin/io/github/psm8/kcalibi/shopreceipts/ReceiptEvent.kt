@@ -14,7 +14,8 @@ import kotlinx.serialization.builtins.InstantComponentSerializer
 /** Stored under fixed names, like the events. See ADR-0003. */
 @Serializable
 enum class Shop {
-    @SerialName("biedronka") Biedronka
+    @SerialName("biedronka") Biedronka,
+    @SerialName("lidl") Lidl,
 }
 
 /** @property number unique only within the [shop]. */
@@ -186,6 +187,7 @@ private fun ReceiptDownloadedEvent.read(offer: ReceiptOffer?): StoredReceipt {
     val receipt =
         when (receiptId.shop) {
             Shop.Biedronka -> readBiedronkaReceipt(content)
+            Shop.Lidl -> readLidlReceipt(content)
         }
     val isNew =
         connectedAt != null &&

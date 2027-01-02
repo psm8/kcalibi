@@ -83,7 +83,7 @@ internal fun ConfirmReceiptCard(
                 if (line.isTicked == null) Line(line, onNotMine, onMine, onMatch)
                 else TickedLine(line, line.isTicked, onTick, onNotMine, onMine, onMatch)
             }
-            Deposits(receipt.receipt)
+            DepositsAndDiscount(receipt.receipt)
             Button(
                 onClick = onConfirm,
                 modifier = Modifier.fillMaxWidth(),

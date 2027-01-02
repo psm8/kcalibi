@@ -1,7 +1,6 @@
 package io.github.psm8.kcalibi.shopreceipts
 
 import kotlin.math.absoluteValue
-import kotlinx.datetime.DateTimeArithmeticException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
@@ -11,16 +10,9 @@ import kotlinx.serialization.json.contentOrNull
  * Null when the app does not know the form of the [answer]. Ported from ha-lidl-app, see
  * THIRD_PARTY_NOTICES.md.
  */
-internal fun readBiedronkaReceipt(answer: String): Receipt? =
-    try {
-        shopJson.decodeFromString<ReceiptNetwork>(answer).toReceipt()
-    } catch (_: IllegalArgumentException) {
-        // Not logged, because the message quotes the receipt.
-        null
-    } catch (_: DateTimeArithmeticException) {
-        // The date is too far away.
-        null
-    }
+internal fun readBiedronkaReceipt(answer: String): Receipt? = readOrNull {
+    shopJson.decodeFromString<ReceiptNetwork>(answer).toReceipt()
+}
 
 @Serializable
 private class ReceiptNetwork(

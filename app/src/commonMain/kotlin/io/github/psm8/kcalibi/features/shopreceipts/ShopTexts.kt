@@ -30,4 +30,15 @@ internal val Shop.texts: ShopTexts
                     noConnection = Res.string.error_biedronka_no_connection,
                     notWorking = Res.string.error_biedronka_not_working,
                 )
+            Shop.Lidl ->
+                ShopTexts(
+                    name = Res.string.headline_lidl,
+                    logIn = Res.string.headline_log_in_to_lidl,
+                    whyConnect = Res.string.description_connect_lidl,
+                    questionDisconnect = Res.string.question_disconnect_lidl,
+                    noReceipts = Res.string.neutral_no_lidl_receipts,
+                    loginExpired = Res.string.error_lidl_login_expired,
+                    noConnection = Res.string.error_lidl_no_connection,
+                    notWorking = Res.string.error_lidl_not_working,
+                )
         }

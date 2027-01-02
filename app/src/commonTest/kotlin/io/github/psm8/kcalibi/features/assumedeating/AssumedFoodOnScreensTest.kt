@@ -427,11 +427,20 @@ class AssumedFoodOnScreensTest {
             it[byteArrayPreferencesKey("biedronka:accessToken")] = byteArrayOf(1)
             it[byteArrayPreferencesKey("biedronka:refreshToken")] = byteArrayOf(2)
             it[stringPreferencesKey("biedronka:problem")] = "LoginExpired"
+            it[byteArrayPreferencesKey("lidl:accessToken")] = byteArrayOf(1)
+            it[byteArrayPreferencesKey("lidl:refreshToken")] = byteArrayOf(2)
+            it[stringPreferencesKey("lidl:problem")] = "NoConnection"
         }
 
         val home = home(first)
 
-        assertEquals(mapOf(Shop.Biedronka to ShopProblem.LoginExpired), home.shopProblems)
+        assertEquals(
+            mapOf(
+                Shop.Biedronka to ShopProblem.LoginExpired,
+                Shop.Lidl to ShopProblem.NoConnection,
+            ),
+            home.shopProblems,
+        )
         assertEquals(listOf(snacks.name), home.meals.map { (it as HomeMealState.Linked).name })
     }
 

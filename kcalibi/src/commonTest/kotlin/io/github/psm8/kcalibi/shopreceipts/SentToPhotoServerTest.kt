@@ -50,6 +50,14 @@ class SentToPhotoServerTest {
     }
 
     @Test
+    fun lineOfLidl_hasItsNumberAsTheProductNumberEvenWhenItLooksLikeABarcode() {
+        assertEquals(
+            SentLine("lidl", "Skyr", null, "5900000000001", 1.0, false, 5.0, date),
+            line().copy(productNumber = "5900000000001").toSentLine(Shop.Lidl, date),
+        )
+    }
+
+    @Test
     fun line_hasOnlyCharactersThatCanBeSeenAndAtMost200() {
         fun name(name: String) = line(name = name).sent()?.name
 

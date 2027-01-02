@@ -16,6 +16,8 @@ import java.util.concurrent.Executors
 
 internal val TOKEN_PATH = BIEDRONKA_LOGIN.tokenPath
 
+internal const val LIDL_REDIRECT = "com.lidlplus.app://callback?code=made.up&state=1"
+
 /** Where the shop's page sends the user after a login. */
 internal const val REDIRECT = "app://cma20.biedronka.pl?code=made.up"
 
@@ -48,9 +50,11 @@ internal class Request(
     val authorization: String?,
     val userAgent: String?,
     val body: String,
-)
+) {
+    val isForTokens = path == TOKEN_PATH || path == LIDL_LOGIN.tokenPath
+}
 
-/** Stands in for the shop on this computer. [answer] can block, as each request has a thread. */
+/** Stands in for a shop on this computer. [answer] can block, as each request has a thread. */
 internal class FakeShop(private val answer: (Request) -> Answer) : AutoCloseable {
     private val threads = Executors.newCachedThreadPool()
     private val server =
@@ -65,11 +69,11 @@ internal class FakeShop(private val answer: (Request) -> Answer) : AutoCloseable
 
     /** The requests for new tokens. */
     val tokenRequests
-        get() = requests.filter { it.path == TOKEN_PATH }
+        get() = requests.filter { it.isForTokens }
 
     /** The other requests. */
     val dataRequests
-        get() = requests.filter { it.path != TOKEN_PATH }
+        get() = requests.filter { !it.isForTokens }
 
     fun client(
         http: HttpClient,
@@ -77,6 +81,9 @@ internal class FakeShop(private val answer: (Request) -> Answer) : AutoCloseable
         crypto: SoftwareCrypto = ReversingCrypto,
         logger: Logger = Logger,
     ) = ShopClient(BiedronkaApi(http, address, address), repository, crypto, logger)
+
+    fun lidlClient(http: HttpClient, repository: ShopConnectionRepository) =
+        ShopClient(LidlApi(http, address, address), repository, ReversingCrypto, Logger)
 
     private fun handle(exchange: HttpExchange) {
         val request =
