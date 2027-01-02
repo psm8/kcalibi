@@ -265,13 +265,13 @@ class AssumedEatingServiceTest {
     fun foodWithoutAUsePlanWithARememberedChoice_isSpreadLikeThatFromToday() = runEatingTest {
         addWithoutUsePlan(rice)
         val old = onlyBatch()
-        add(purchase(rice, ChosenPlan(UsePeriod.Days(3), setOf(dinner.id))))
+        add(purchase(rice, ChosenPlan(UsePeriod.Months(3), setOf(dinner.id))))
 
         service.planFoodWithoutUsePlan(mondayAt17)
 
         val plan = service.observeUsePlans().first().getValue(old)
         assertEquals(
-            LocalDate(2026, 1, 7) to setOf(dinner.id),
+            LocalDate(2026, 4, 4) to setOf(dinner.id),
             plan.lastDay to plan.suitedMeals,
         )
     }
