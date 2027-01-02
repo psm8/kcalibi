@@ -33,8 +33,8 @@ sealed interface UsePeriod {
 val defaultUsePeriod: UsePeriod = UsePeriod.OneMeal
 
 /**
- * For food without a use plan of which nobody has said how long it lasts. Not [defaultUsePeriod],
- * because such a batch can be large.
+ * For food without a use plan when no period or [UsePeriod.OneMeal] was last chosen for it. Such a
+ * batch can be too large for one meal.
  */
 internal val unplannedUsePeriod: UsePeriod = UsePeriod.Days(7)
 

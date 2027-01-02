@@ -194,6 +194,20 @@ class AssumedEatingServiceTest {
         }
 
     @Test
+    fun foodWithoutAUsePlanLastSetToOneMeal_lastsAWeekButOneMealStaysRemembered() = runEatingTest {
+        val oneBreakfast = ChosenPlan(UsePeriod.OneMeal, setOf(breakfast.id))
+        add(purchase(rice, oneBreakfast))
+        stashService.correctAmount(onlyBatch(), grams(0.0), StashCorrectionReason.ThrownAway)
+        addWithoutUsePlan(food("Rice", grams(600.0)))
+
+        service.planFoodWithoutUsePlan(mondayAt17)
+
+        assertEquals((6..11).associateWith { 100 }, gramsByDay())
+        assertEquals(setOf(breakfast.id), fixture.portions().map { it.mealId }.toSet())
+        assertEquals(oneBreakfast, service.observeHabits().first().choiceFor(rice.id))
+    }
+
+    @Test
     fun oneMonthExtendedToThree_keepsPastDaysAndCountsLessOnComingOnes() = runEatingTest {
         val forDinner = ChosenPlan(UsePeriod.Months(1), setOf(dinner.id))
         add(purchase(food("Rice", grams(3100.0)), forDinner))

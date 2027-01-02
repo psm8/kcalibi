@@ -120,8 +120,9 @@ class AssumedEatingService(
     }
 
     /**
-     * Gives food without a use plan one that starts at [at]: what was last chosen for the food, or
-     * else a week. The week is not remembered, because the user did not choose it. Can be repeated.
+     * Gives food without a use plan one that starts at [at]: what was last chosen for the food, but
+     * a week when no period or one meal was chosen. The week is not remembered, because the user
+     * did not choose it. Can be repeated.
      *
      * Each check of the user does this first. Otherwise a plan made later would not know which meal
      * the check logged food for, and that meal would get more.
@@ -136,10 +137,12 @@ class AssumedEatingService(
                     .observeBatches()
                     .first()
                     .filter { eventStore.load<UsePlanEvent>(usePlanStream(it.id)).none() }
-                    .map {
-                        val choice =
-                            habits.choiceFor(it.snapshot.id).or(ChosenPlan(unplannedUsePeriod))
-                        setPlan(it.id, it.addedAt, at, choice)
+                    .map { batch ->
+                        val remembered = habits.choiceFor(batch.snapshot.id)
+                        val period =
+                            remembered.period.takeUnless { it == UsePeriod.OneMeal }
+                                ?: unplannedUsePeriod
+                        setPlan(batch.id, batch.addedAt, at, remembered.copy(period = period))
                     }
             if (plans.isNotEmpty()) store(*plans.toTypedArray())
         }
