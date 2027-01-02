@@ -7,4 +7,4 @@
 - [x] #154 feat(shop-receipts): offer recent receipts after connecting
 - [x] #155 feat(shop-receipts): ask before adding a receipt
 - [ ] #156 feat(shop-receipts): connect Lidl
-- [ ] #157 feat(shop-receipts): suggest products with the server and teach it
+- [x] #157 feat(shop-receipts): suggest products with the server and teach it
