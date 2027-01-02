@@ -22,6 +22,7 @@ Entries accepted without a warning:
 
 - The same food twice in one list, by barcode and by photo. Two packs are as likely as a mistake.
 - Old food that is long gone but still in the stash counts as eaten for a week. A leftover check or "thrown away" corrects it.
+- A phone clock that is wrong when old food gets its use plan. The plan starts on the wrong day: a year behind, and the food is logged in last year's diary. It is rare, and the simple guards made other cases worse.
 
 ## Testing Decisions
 

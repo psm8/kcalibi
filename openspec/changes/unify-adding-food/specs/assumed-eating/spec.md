@@ -22,6 +22,10 @@ The system SHALL give every batch a use plan. Food found without one SHALL get i
 - **WHEN** old rice has no use plan and 3 months was last chosen for rice
 - **THEN** it is spread over 3 months from today
 
+#### Scenario: one meal was last chosen
+- **WHEN** old rice has no use plan and "One meal" was last chosen for rice
+- **THEN** it is spread over a week from today, and the next purchase of rice still proposes "One meal"
+
 #### Scenario: app is started again
 - **WHEN** the app starts a second time
 - **THEN** the use plans stay as they are
