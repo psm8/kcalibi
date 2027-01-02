@@ -1,13 +1,11 @@
 package io.github.psm8.kcalibi.photologging
 
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.emptyPreferences
+import com.maksimowiczm.foodyou.common.Err
 import com.maksimowiczm.foodyou.common.Ok
 import com.maksimowiczm.foodyou.common.Result
-import com.maksimowiczm.foodyou.common.domain.crypto.SoftwareCrypto
 import com.maksimowiczm.foodyou.common.domain.crypto.SoftwareEncrypted
 import com.maksimowiczm.foodyou.common.domain.crypto.encryptString
+import io.github.psm8.kcalibi.fakes.ReversingCrypto
 import io.github.psm8.kcalibi.photologging.domain.ListedFood
 import io.github.psm8.kcalibi.photologging.domain.PhotoServer
 import io.github.psm8.kcalibi.photologging.domain.PhotoServerCredentials
@@ -16,12 +14,13 @@ import io.github.psm8.kcalibi.photologging.domain.PhotoServerError
 import io.github.psm8.kcalibi.photologging.domain.PhotoUpdate
 import io.github.psm8.kcalibi.photologging.domain.RecognisedFood
 import io.github.psm8.kcalibi.photologging.domain.Recognition
+import io.github.psm8.kcalibi.receiptmatching.NameSuggestion
+import io.github.psm8.kcalibi.receiptmatching.SentLine
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.updateAndGet
 
-/** Reads every photo as [recognition] and answers every update with [answer]. */
+/** Reads every photo as [recognition], and answers updates and receipt lines as it is told. */
 internal class FakePhotoServer : PhotoServer {
     val recognition =
         Recognition(
@@ -33,7 +32,15 @@ internal class FakePhotoServer : PhotoServer {
         )
     var answer: (PhotoUpdate) -> Result<Unit, PhotoServerError> = { Ok() }
 
-    /** Holds back the answers to updates until it is completed. */
+    var suggest: (List<SentLine>) -> Result<List<NameSuggestion>, PhotoServerError> = {
+        Err(PhotoServerError.NoConnection)
+    }
+
+    /** The lines of each request for suggestions, and the foods sent with the last one. */
+    val askedLines = mutableListOf<List<SentLine>>()
+    var askedFoods: List<ListedFood> = emptyList()
+
+    /** Holds back the answers to updates and lines until it is completed. */
     var gate = CompletableDeferred(Unit)
 
     /** The address and key of each photo sent. */
@@ -51,6 +58,17 @@ internal class FakePhotoServer : PhotoServer {
     ): Result<Recognition, PhotoServerError> {
         photosSentTo += credentials.address to credentials.key
         return Ok(recognition)
+    }
+
+    override suspend fun suggest(
+        credentials: PhotoServerCredentials.Decrypted,
+        lines: List<SentLine>,
+        foods: List<ListedFood>,
+    ): Result<List<NameSuggestion>, PhotoServerError> {
+        askedLines += lines
+        askedFoods = foods
+        gate.await()
+        return suggest(lines)
     }
 
     override suspend fun send(
@@ -79,21 +97,3 @@ internal val testCredentials =
         address = SoftwareEncrypted.encryptString("https://food.example", ReversingCrypto),
         key = SoftwareEncrypted.encryptString("secret", ReversingCrypto),
     )
-
-internal object ReversingCrypto : SoftwareCrypto {
-    override fun encrypt(data: ByteArray) = data.reversedArray()
-
-    override fun decrypt(data: ByteArray): ByteArray {
-        require(data.isNotEmpty()) { "Encrypted with another key" }
-        return data.reversedArray()
-    }
-}
-
-internal class InMemoryPreferences : DataStore<Preferences> {
-    override val data = MutableStateFlow(emptyPreferences())
-
-    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) =
-        data.updateAndGet {
-            transform(it)
-        }
-}

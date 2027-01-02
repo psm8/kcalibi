@@ -35,7 +35,7 @@ A weighed amount of a recipe. Logged as whole servings when it is close enough t
 _Avoid_: Portion size, helping
 
 **Listed food**:
-One of up to 50 foods and recipes sent with a **Scale photo**, because the photo most likely shows one of them. Taken from the **Stashes**, food with **Assumed portions** first, then favorites, then the diary.
+One of up to 50 foods and recipes sent with a **Scale photo**, because the photo most likely shows one of them. Taken from the **Stashes**, food with **Assumed portions** first, then favorites, then the diary. With **Receipt lines** up to 1000 are sent, the user's own products first.
 _Avoid_: Known food, candidate
 
 **Loose food**:
@@ -55,11 +55,11 @@ The **Scale photos** taken together, each with its food and weight. The user con
 _Avoid_: Batch, queue
 
 **Photo update**:
-What the **Photo server** has to be told about photos it keeps: which food and weight one really shows, or which ones to delete. It waits on the phone until it is delivered.
+What the **Photo server** has to be told about photos it keeps: which food and weight one really shows, or which ones to delete. Also what a **Receipt line** is, by the **Product match** of the user, or that everything about receipts is to be deleted. It waits on the phone until it is delivered.
 _Avoid_: Sync, message
 
 **Photo server**:
-The server that reads the food and the weight from a **Scale photo**. Without its address and key, which the user sets, there is no photo logging.
+The server that reads the food and the weight from a **Scale photo** and makes **Name suggestions**. Without its address and key, which the user sets, there is neither.
 _Avoid_: AI server, backend
 
 ### Stash
@@ -167,3 +167,65 @@ _Avoid_: Active meal, next meal
 
 **Home card**:
 A block on the Home screen, such as the calendar, the stashes or the meals. The user chooses the order.
+
+### Shop receipts
+
+**Shop connection**:
+The user's login to a shop's loyalty account, from which the app downloads **Receipts**. It is kept on the phone.
+_Avoid_: Integration, linked account
+
+**Shop problem**:
+Why **Receipts** of a connected shop are missing: the login expired, there is no connection, or the shop does not work, also when its newest **Receipt** is an **Unreadable receipt**. Home says it until a download works again.
+_Avoid_: Sync error
+
+**Receipt**:
+One purchase in a connected shop, as the shop's loyalty account shows it.
+_Avoid_: Bill, transaction, order
+
+**Missing receipt**:
+A **Receipt** that the shop listed but did not send. The app asks for it again at each check.
+_Avoid_: Skipped receipt, lost receipt
+
+**Offered receipt**:
+A **Receipt** from before the shop was connected that the app asks the user about: those of the last 7 days, or without any the latest one, whose food then counts as bought on the day of the answer. It stays offered until the user answers, and is offered only once.
+_Avoid_: Suggested receipt, import
+
+**Unconfirmed line**:
+A **Receipt line** whose food was found but is not added before the user confirms it, because they chose to be asked. A **Receipt** with any is an unconfirmed receipt.
+_Avoid_: Waiting line, pending line
+
+**Unreadable receipt**:
+A **Receipt** in a form the app does not know, also when only its date is. It is kept as the shop sent it and read again after an update of the app.
+_Avoid_: Broken receipt, failed receipt
+
+**Receipt line**:
+One product on a **Receipt**, with its printed name, amount and price. Discounts and bottle deposits are not lines.
+_Avoid_: Item, position
+
+**Line outcome**:
+What became of a **Receipt line**: its food was added, or the reason why not.
+_Avoid_: Line status, result
+
+**Line not looked up**:
+A **Receipt line** whose barcode the app still has to look up: it is doing so, Open Food Facts is not allowed, or it tries again later. It does not need the user, unlike an **Unmatched line**.
+_Avoid_: Waiting line, pending line
+
+**Shop product**:
+What a **Receipt line** is a purchase of, told by its barcode. Without a public barcode it is told by the shop and the shop's own number for it, or else by the shop and the printed name.
+_Avoid_: Item, SKU
+
+**Product match**:
+What the user or a barcode said a **Shop product** is: a food with its pack size, or not food. The next purchase of the product uses it again.
+_Avoid_: Mapping, link
+
+**Unmatched line**:
+A **Receipt line** without a **Product match**. It counts no calories until the user matches it.
+_Avoid_: Unknown item, pending line
+
+**Not mine**:
+Said of a **Receipt line** that was bought for someone else. Its food is not in a **Stash**, and the next purchase of the product starts the same way.
+_Avoid_: Excluded, skipped
+
+**Name suggestion**:
+What the **Photo server** thinks an **Unmatched line** is: a food, only its written-out name, or not food. It can be unsure. Nothing is added before the user confirms it.
+_Avoid_: Recognition, guess
