@@ -7,7 +7,7 @@ Every way of adding food already plans its eating. Only batches from before assu
 ## Implementation Decisions
 
 - Batches without a use plan get one on each app start, before settled days are logged. This also covers a restored backup. It waits until there is a profile and a meal plan, and can be repeated.
-- Such a plan starts on the day it is made, so days that are over do not change. Without a remembered use period it holds a week and not one meal, because these batches can be large. That week is not remembered as the user's choice.
+- Such a plan starts on the day it is made, so days that are over do not change. Without a remembered use period, or when "One meal" was last chosen, it holds a week and not one meal, because these batches can be large. Remembered suited meals still apply. That week is not remembered as the user's choice: after "One meal", a later purchase still proposes "One meal".
 - After that, a batch without a use plan is an error and no screen has a case for it: the "assumed" mark in the stash list, the button to set a first plan, and the day and meal of a correction go away.
 - One form takes a food to add and gives back a changed one. It does not know whether the values came from the user, a photo or a receipt. The caller adds what only it needs: the photo and its meaning, or the piece and weight of a receipt line.
 - The list holds foods to add and photos in the order they were added. It replaces the lists of both old screens, survives the app being closed in the background, and is saved in one write with the existing rules for photos: new dishes take their ingredients first, then eaten food is logged, then leftovers are compared.
@@ -22,6 +22,7 @@ Entries accepted without a warning:
 
 - The same food twice in one list, by barcode and by photo. Two packs are as likely as a mistake.
 - Old food that is long gone but still in the stash counts as eaten for a week. A leftover check or "thrown away" corrects it.
+- A phone clock that is wrong when old food gets its use plan. The plan starts on the wrong day: a year behind, and the food is logged in last year's diary. It is rare, and the simple guards made other cases worse.
 
 ## Testing Decisions
 

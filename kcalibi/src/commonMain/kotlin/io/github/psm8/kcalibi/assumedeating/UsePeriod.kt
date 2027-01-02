@@ -32,6 +32,12 @@ sealed interface UsePeriod {
 /** For a purchase of which nobody has said how long it lasts. */
 val defaultUsePeriod: UsePeriod = UsePeriod.OneMeal
 
+/**
+ * For food without a use plan when no period or [UsePeriod.OneMeal] was last chosen for it. Such a
+ * batch can be too large for one meal.
+ */
+internal val unplannedUsePeriod: UsePeriod = UsePeriod.Days(7)
+
 /** The last day when [firstDay] counts as the first one, or null for a single meal. */
 internal fun UsePeriod.lastDayFrom(firstDay: LocalDate): LocalDate? {
     val dayAfter =

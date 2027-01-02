@@ -6,7 +6,7 @@ Food can be added to a stash on four different screens, and some old food in it 
 
 ## What Changes
 
-- Every batch has a use plan. Food from before assumed eating gets one on the next start of the app, counted from that day, with the use period last chosen for the food or else a week.
+- Every batch has a use plan. Food from before assumed eating gets one on the next start of the app, counted from that day, with the use period last chosen for the food, or a week when none or one meal was chosen.
 - The stash list no longer marks food as assumed eaten, because all of it is. Lowering an amount as "eaten" always works like a leftover check, so it no longer asks for a day and a meal.
 - One form for a food to add: the food, its amount and how long it lasts. It opens from the stash, from a food's own page, from a photo and from a receipt line.
 - One list replaces the separate screens for adding foods and for scale photos. Foods found by search or barcode and photos are collected in it and saved together, into one stash.
