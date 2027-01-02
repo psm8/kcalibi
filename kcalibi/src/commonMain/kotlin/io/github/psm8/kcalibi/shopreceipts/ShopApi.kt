@@ -20,7 +20,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
-/** The bot protection of the login address rejects clients that do not look like a browser. */
+/**
+ * For the addresses where tokens are requested, whose bot protection rejects clients that do not
+ * look like a browser. Lidl also gets it with requests for receipts, because
+ * home-assistant-lidlplus sends it there.
+ */
 internal const val BROWSER_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
@@ -64,7 +68,7 @@ internal fun shopHttpClient() = HttpClient {
 
 /**
  * The private interface of a shop's own app. What differs between the shops is here, in their
- * [loginClient] and in how their receipts are read. Nothing here is logged: answers hold tokens and
+ * [LoginClient] and in how their receipts are read. Nothing here is logged: answers hold tokens and
  * personal data.
  */
 internal abstract class ShopApi(
@@ -72,7 +76,7 @@ internal abstract class ShopApi(
     protected val client: HttpClient,
     private val loginAddress: String,
 ) {
-    private val login = shop.loginClient
+    private val loginClient = shop.loginClient
 
     /** All lists of receipts, the one with the newest first. */
     abstract val lists: List<ReceiptList>
@@ -84,13 +88,13 @@ internal abstract class ShopApi(
 
     suspend fun exchange(
         code: String,
-        page: ShopLogin,
+        login: ShopLogin,
     ): Result<ShopTokens, ShopError> =
         requestTokens(
             mapOf(
                 "grant_type" to "authorization_code",
                 "code" to code,
-                "code_verifier" to page.verifier,
+                "code_verifier" to login.verifier,
             ),
             oldRefreshToken = null,
         )
@@ -116,16 +120,16 @@ internal abstract class ShopApi(
     ): Result<ShopTokens, ShopError> = call {
         val response =
             client.submitForm(
-                url = loginAddress + login.tokenPath,
+                url = loginAddress + loginClient.tokenPath,
                 formParameters =
                     parameters {
-                        append("client_id", login.clientId)
-                        append("redirect_uri", login.redirectAddress)
+                        append("client_id", loginClient.clientId)
+                        append("redirect_uri", loginClient.redirectAddress)
                         fields.forEach { (name, value) -> append(name, value) }
                     },
             ) {
                 userAgent(BROWSER_USER_AGENT)
-                login.clientSecret?.let { basicAuth(login.clientId, it) }
+                loginClient.clientSecret?.let { basicAuth(loginClient.clientId, it) }
             }
         when {
             response.status.isSuccess() -> parseTokens(response.bodyText(), oldRefreshToken)

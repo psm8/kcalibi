@@ -424,14 +424,14 @@ class ShopReceiptServiceTest {
     fun loginExpired_isSaidUntilTheUserLogsInAgain_andMissedReceiptsArrive() = runTest {
         connected()
         val service = service()
-        answer = { if (it.path == TOKEN_PATH) Answer(400) else Answer(401) }
+        answer = { if (it.path == BIEDRONKA_TOKEN_PATH) Answer(400) else Answer(401) }
         service.openApp()
         assertEquals(ShopProblem.LoginExpired, problem())
 
         answer = {
-            if (it.path == TOKEN_PATH) Answer(200, TOKENS) else receiptsOfTheShop(it)
+            if (it.path == BIEDRONKA_TOKEN_PATH) Answer(200, TOKENS) else receiptsOfTheShop(it)
         }
-        assertEquals(Ok(Unit), service.connect(ShopLogin(Shop.Biedronka), REDIRECT))
+        assertEquals(Ok(Unit), service.connect(ShopLogin(Shop.Biedronka), BIEDRONKA_REDIRECT))
         assertEquals(null, problem())
         service.finishDownload()
 
@@ -445,7 +445,7 @@ class ShopReceiptServiceTest {
         val connected = CountDownLatch(1)
         answer = {
             when {
-                it.path == TOKEN_PATH -> Answer(200, TOKENS)
+                it.path == BIEDRONKA_TOKEN_PATH -> Answer(200, TOKENS)
                 it.authorization == "Bearer new" -> receiptsOfTheShop(it)
                 else -> {
                     asked.countDown()
@@ -458,7 +458,7 @@ class ShopReceiptServiceTest {
 
         service.download(Shop.Biedronka)
         asked.await(10, TimeUnit.SECONDS)
-        assertEquals(Ok(Unit), service.connect(ShopLogin(Shop.Biedronka), REDIRECT))
+        assertEquals(Ok(Unit), service.connect(ShopLogin(Shop.Biedronka), BIEDRONKA_REDIRECT))
         connected.countDown()
         service.finishDownload()
 
@@ -554,16 +554,16 @@ class ShopReceiptServiceTest {
         val service = service()
         service.openApp()
         answer = {
-            if (it.path == TOKEN_PATH) Answer(200, TOKENS) else receiptsOfTheShop(it)
+            if (it.path == BIEDRONKA_TOKEN_PATH) Answer(200, TOKENS) else receiptsOfTheShop(it)
         }
 
         now = opened + 1.hours
-        assertEquals(Ok(Unit), service.connect(ShopLogin(Shop.Biedronka), REDIRECT))
+        assertEquals(Ok(Unit), service.connect(ShopLogin(Shop.Biedronka), BIEDRONKA_REDIRECT))
         service.finishDownload()
         assertEquals(opened, repository.observe(Shop.Biedronka).first()?.connectedAt)
 
         service.disconnect(Shop.Biedronka)
-        assertEquals(Ok(Unit), service.connect(ShopLogin(Shop.Biedronka), REDIRECT))
+        assertEquals(Ok(Unit), service.connect(ShopLogin(Shop.Biedronka), BIEDRONKA_REDIRECT))
         service.finishDownload()
         assertEquals(now, repository.observe(Shop.Biedronka).first()?.connectedAt)
     }
@@ -627,7 +627,8 @@ class ShopReceiptServiceTest {
         val service = service()
         for (status in listOf(401, 429, 503)) {
             answer = {
-                if (it.path == "/v8/transactions/2/" || it.path == TOKEN_PATH) Answer(status)
+                if (it.path == "/v8/transactions/2/" || it.path == BIEDRONKA_TOKEN_PATH)
+                    Answer(status)
                 else receiptsOfTheShop(it)
             }
             service.checkNow()
@@ -676,7 +677,7 @@ class ShopReceiptServiceTest {
                 "2" to ReceiptOffer.NotChosen,
             )
         answer = {
-            if (it.path == TOKEN_PATH) Answer(200, TOKENS) else receiptsOfTheShop(it)
+            if (it.path == BIEDRONKA_TOKEN_PATH) Answer(200, TOKENS) else receiptsOfTheShop(it)
         }
 
         val service = service()
@@ -701,7 +702,7 @@ class ShopReceiptServiceTest {
         service.choose(notChosen = setOf("1"))
         service.disconnect(Shop.Biedronka)
         answer = {
-            if (it.path == TOKEN_PATH) Answer(200, TOKENS) else receiptsOfTheShop(it)
+            if (it.path == BIEDRONKA_TOKEN_PATH) Answer(200, TOKENS) else receiptsOfTheShop(it)
         }
         receipts["2"] = LATER
         now = opened + 24.hours
@@ -825,7 +826,7 @@ class ShopReceiptServiceTest {
     }
 
     private suspend fun ShopReceiptService.connectAgain() {
-        assertEquals(Ok(Unit), connect(ShopLogin(Shop.Biedronka), REDIRECT))
+        assertEquals(Ok(Unit), connect(ShopLogin(Shop.Biedronka), BIEDRONKA_REDIRECT))
         finishDownload()
     }
 
@@ -866,7 +867,7 @@ class ShopReceiptServiceTest {
     private suspend fun ShopReceiptService.products() =
         observeReceipts().first().flatMap { it.receipt!!.lines }.map { it.name }
 
-    private suspend fun connected() = repository.connect()
+    private suspend fun connected() = repository.connectBiedronka()
 
     private fun service(
         client: HttpClient = this.client,
@@ -874,7 +875,7 @@ class ShopReceiptServiceTest {
         logger: Logger = Logger,
     ): ShopReceiptService {
         return ShopReceiptService(
-            listOf(shop.client(client, repository)),
+            listOf(shop.biedronkaClient(client, repository)),
             repository,
             ReceiptSettingsRepository(preferences),
             eventStore,

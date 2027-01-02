@@ -57,11 +57,11 @@ class ShopConnectionServiceTest {
 
         assertEquals(
             Ok(Unit),
-            service().connect(ShopLogin(Shop.Biedronka, "verifier"), REDIRECT),
+            service().connect(ShopLogin(Shop.Biedronka, "verifier"), BIEDRONKA_REDIRECT),
         )
 
         val request = shop.requests.single()
-        assertEquals(TOKEN_PATH, request.path)
+        assertEquals(BIEDRONKA_TOKEN_PATH, request.path)
         assertContains(request.userAgent!!, "Mozilla/5.0")
         val fields = parseQueryString(request.body)
         assertEquals("authorization_code", fields["grant_type"])
@@ -111,7 +111,7 @@ class ShopConnectionServiceTest {
             }
             answer = { tokens("new", "new-refresh") }
 
-            assertEquals(Ok(Unit), service().connect(ShopLogin(Shop.Biedronka), REDIRECT))
+            assertEquals(Ok(Unit), service().connect(ShopLogin(Shop.Biedronka), BIEDRONKA_REDIRECT))
 
             assertEquals(
                 connection("new", "new-refresh")
@@ -126,7 +126,7 @@ class ShopConnectionServiceTest {
 
         assertEquals(
             Err(ShopError.UnknownAnswer),
-            service().connect(ShopLogin(Shop.Biedronka), REDIRECT),
+            service().connect(ShopLogin(Shop.Biedronka), BIEDRONKA_REDIRECT),
         )
     }
 
@@ -137,7 +137,7 @@ class ShopConnectionServiceTest {
         assertEquals(
             Err(ShopError.LoginNotSaved),
             service(repository = failingToSave(IOException("No space left on device")))
-                .connect(ShopLogin(Shop.Biedronka), REDIRECT),
+                .connect(ShopLogin(Shop.Biedronka), BIEDRONKA_REDIRECT),
         )
     }
 
@@ -235,7 +235,7 @@ class ShopConnectionServiceTest {
             tokens("new", "new-refresh")
         }
 
-        val _ = service.connect(ShopLogin(Shop.Biedronka), REDIRECT)
+        val _ = service.connect(ShopLogin(Shop.Biedronka), BIEDRONKA_REDIRECT)
 
         assertEquals(1, shop.tokenRequests.size)
         assertEquals(null, repository.observe(Shop.Biedronka).first())
@@ -333,7 +333,8 @@ class ShopConnectionServiceTest {
         }
         val service = service()
 
-        val login = async(Dispatchers.IO) { service.connect(ShopLogin(Shop.Biedronka), REDIRECT) }
+        val login =
+            async(Dispatchers.IO) { service.connect(ShopLogin(Shop.Biedronka), BIEDRONKA_REDIRECT) }
         connecting.await(10, TimeUnit.SECONDS)
 
         assertEquals(Ok(Unit), service.refresh())
@@ -347,7 +348,7 @@ class ShopConnectionServiceTest {
         var savedAtSecondRequest: String? = null
         answer = {
             when {
-                it.path == TOKEN_PATH -> tokens("new", "new-refresh")
+                it.path == BIEDRONKA_TOKEN_PATH -> tokens("new", "new-refresh")
                 it.authorization == "Bearer new" -> {
                     savedAtSecondRequest = runBlocking { savedRefreshToken() }
                     Answer(200, "receipts")
@@ -365,7 +366,9 @@ class ShopConnectionServiceTest {
     @Test
     fun get_rejectedAlsoAfterTheRefresh_refreshesOnlyOnce() = runTest {
         connected()
-        answer = { if (it.path == TOKEN_PATH) tokens("new", "new-refresh") else Answer(401) }
+        answer = {
+            if (it.path == BIEDRONKA_TOKEN_PATH) tokens("new", "new-refresh") else Answer(401)
+        }
 
         assertEquals(Err(ShopError.LoginRejected), service().get("transactions/"))
 
@@ -379,7 +382,7 @@ class ShopConnectionServiceTest {
         val bothRejected = CountDownLatch(2)
         answer = {
             when {
-                it.path == TOKEN_PATH -> tokens("new", "new-refresh")
+                it.path == BIEDRONKA_TOKEN_PATH -> tokens("new", "new-refresh")
                 it.authorization == "Bearer new" -> Answer(200, "receipts")
                 else -> {
                     bothRejected.countDown()
@@ -467,7 +470,7 @@ class ShopConnectionServiceTest {
 
     private val tokenChanges =
         listOf<suspend (ShopConnectionService) -> Result<Unit, ShopError>>(
-            { it.connect(ShopLogin(Shop.Biedronka), REDIRECT) },
+            { it.connect(ShopLogin(Shop.Biedronka), BIEDRONKA_REDIRECT) },
             { it.refresh() },
         )
 
@@ -477,13 +480,13 @@ class ShopConnectionServiceTest {
     /** Accepts any login but the one of [connected], and lets [answer] replace that. */
     private fun refreshing(answer: () -> Answer): (Request) -> Answer = {
         when {
-            it.path == TOKEN_PATH -> answer()
+            it.path == BIEDRONKA_TOKEN_PATH -> answer()
             it.authorization == "Bearer old" -> Answer(401)
             else -> Answer(200)
         }
     }
 
-    private suspend fun connected() = repository.connect("old", "old-refresh")
+    private suspend fun connected() = repository.connectBiedronka("old", "old-refresh")
 
     private fun sentRefreshToken() =
         parseQueryString(shop.tokenRequests.single().body)["refresh_token"]
@@ -508,5 +511,5 @@ class ShopConnectionServiceTest {
         repository: ShopConnectionRepository = this.repository,
         crypto: SoftwareCrypto = ReversingCrypto,
         logger: Logger = Logger,
-    ) = shop.client(client, repository, crypto, logger).connection
+    ) = shop.biedronkaClient(client, repository, crypto, logger).connection
 }

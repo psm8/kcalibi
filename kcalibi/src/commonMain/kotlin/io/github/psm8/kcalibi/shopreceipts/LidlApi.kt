@@ -48,7 +48,7 @@ internal class LidlApi(
     loginAddress: String = LIDL_LOGIN.address,
     private val apiAddress: String = API_ADDRESS,
 ) : ShopApi(Shop.Lidl, client, loginAddress) {
-    /** The year before is enough, because more than 10 receipts are never needed. */
+    /** Receipts from before last year are not looked for. */
     override val lists: List<ReceiptList> = listOf(LidlYear(yearsAgo = 0), LidlYear(yearsAgo = 1))
 
     override suspend fun request(path: String, accessToken: String): HttpResponse =
@@ -66,7 +66,7 @@ internal class LidlApi(
 
     /** One of the forms has only the printed receipt. */
     override fun isReceipt(answer: JsonObject): Boolean =
-        super.isReceipt(answer) || "htmlPrintedReceipt" in answer
+        answer.unwrapped().let { super.isReceipt(it) || "htmlPrintedReceipt" in it }
 }
 
 /** The shop sends the receipts of a year at once. */
@@ -90,6 +90,7 @@ private class LidlYear(private val yearsAgo: Int) : ReceiptList {
         else zip(dates.filterNotNull()).sortedByDescending { it.second }.map { it.first }
 }
 
+/** Those that home-assistant-lidlplus looks for. */
 private val LIST_NAMES = listOf("tickets", "items", "data", "results")
 
 /** In one list or in one for each month. Null for an unknown form, which is no empty account. */

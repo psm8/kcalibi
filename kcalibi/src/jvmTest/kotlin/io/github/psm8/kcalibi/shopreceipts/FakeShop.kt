@@ -14,14 +14,14 @@ import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
-internal val TOKEN_PATH = BIEDRONKA_LOGIN.tokenPath
+internal val BIEDRONKA_TOKEN_PATH = BIEDRONKA_LOGIN.tokenPath
 
 internal const val LIDL_REDIRECT = "com.lidlplus.app://callback?code=made.up&state=1"
 
 /** Where the shop's page sends the user after a login. */
-internal const val REDIRECT = "app://cma20.biedronka.pl?code=made.up"
+internal const val BIEDRONKA_REDIRECT = "app://cma20.biedronka.pl?code=made.up"
 
-internal suspend fun ShopConnectionRepository.connect(
+internal suspend fun ShopConnectionRepository.connectBiedronka(
     access: String = "access",
     refresh: String = "refresh",
 ) = update(Shop.Biedronka) { connection(access, refresh) }
@@ -51,7 +51,7 @@ internal class Request(
     val userAgent: String?,
     val body: String,
 ) {
-    val isForTokens = path == TOKEN_PATH || path == LIDL_LOGIN.tokenPath
+    val isForTokens = path == BIEDRONKA_TOKEN_PATH || path == LIDL_LOGIN.tokenPath
 }
 
 /** Stands in for a shop on this computer. [answer] can block, as each request has a thread. */
@@ -75,7 +75,7 @@ internal class FakeShop(private val answer: (Request) -> Answer) : AutoCloseable
     val dataRequests
         get() = requests.filter { !it.isForTokens }
 
-    fun client(
+    fun biedronkaClient(
         http: HttpClient,
         repository: ShopConnectionRepository,
         crypto: SoftwareCrypto = ReversingCrypto,

@@ -191,7 +191,7 @@ class ReceiptDownloaderTest {
     fun downloadNew_loginCannotBeRefreshed_stops() = runTest {
         answers["/v8/transactions/?page=1"] = page(pageCount = 1, 3, 2, 1)
         failures["/v8/transactions/2/"] = 401
-        answers[TOKEN_PATH] = "<html>Are you human?</html>"
+        answers[BIEDRONKA_TOKEN_PATH] = "<html>Are you human?</html>"
         receipts(3)
 
         assertEquals(null, downloadNew("1"))
@@ -221,7 +221,7 @@ class ReceiptDownloaderTest {
         missing += "1"
 
         failures["/v8/transactions/1/"] = 401
-        failures[TOKEN_PATH] = 400
+        failures[BIEDRONKA_TOKEN_PATH] = 400
         assertEquals(ShopError.LoginRejected, downloadNew("2"))
 
         failures["/v8/transactions/1/"] = CONNECTION_LOST
@@ -247,8 +247,9 @@ class ReceiptDownloaderTest {
         missing += "1"
 
         failures["/v8/transactions/1/"] = 401
-        answers[TOKEN_PATH] = """{"access_token": "new", "refresh_token": "new-refresh"}"""
-        whenAsked = { if (it.path == TOKEN_PATH) preferences.isWriteFailing = true }
+        answers[BIEDRONKA_TOKEN_PATH] =
+            """{"access_token": "new", "refresh_token": "new-refresh"}"""
+        whenAsked = { if (it.path == BIEDRONKA_TOKEN_PATH) preferences.isWriteFailing = true }
         assertEquals(ShopError.LoginNotSaved, downloadNew("2"))
 
         preferences.isWriteFailing = false
@@ -337,8 +338,8 @@ class ReceiptDownloaderTest {
 
     private suspend fun downloader(): ReceiptDownloader {
         val repository = ShopConnectionRepository(preferences)
-        repository.connect()
-        return shop.client(client, repository).downloader
+        repository.connectBiedronka()
+        return shop.biedronkaClient(client, repository).downloader
     }
 
     private companion object {

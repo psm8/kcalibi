@@ -48,7 +48,10 @@ private class LineNetwork(
     @SerialName("total_discount") val discount: JsonPrimitive? = null,
     @SerialName("total_price") val total: JsonPrimitive? = null,
 ) {
-    /** Not a product that only mentions its deposit, such as "Coca-Cola z kaucją". */
+    /**
+     * Also one with another name first, when the shop left out its quantity or price. A product
+     * that only mentions its deposit, such as "Coca-Cola z kaucją", has both.
+     */
     val isDeposit: Boolean
         get() =
             isDepositName(name) ||

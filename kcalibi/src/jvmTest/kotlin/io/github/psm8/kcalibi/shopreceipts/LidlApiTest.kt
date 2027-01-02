@@ -91,11 +91,7 @@ class LidlApiTest {
     @Test
     fun laterDownload_findsTheStoredOneWithoutAskingForTheYearBefore() = runTest {
         connected()
-        answers[year(0)] =
-            Answer(
-                200,
-                "[${ticket(3, "2026-01-07")}, ${ticket(2, "2026-01-05")}, ${ticket(1, "2026-01-02")}]",
-            )
+        answers[year(0)] = threeTickets()
 
         assertEquals(Ok("3"), downloadNew("1"))
 
@@ -106,11 +102,7 @@ class LidlApiTest {
     @Test
     fun oneReceiptNotSent_isMissingAndHoldsUpNoOther() = runTest {
         connected()
-        answers[year(0)] =
-            Answer(
-                200,
-                "[${ticket(3, "2026-01-07")}, ${ticket(2, "2026-01-05")}, ${ticket(1, "2026-01-02")}]",
-            )
+        answers[year(0)] = threeTickets()
         answers["/v3/PL/tickets/2"] = Answer(500)
 
         assertEquals(Ok("3"), downloadNew("1"))
@@ -122,11 +114,7 @@ class LidlApiTest {
     @Test
     fun receiptThatIsOnlyPrinted_isOneAndAnErrorIsNone() = runTest {
         connected()
-        answers[year(0)] =
-            Answer(
-                200,
-                "[${ticket(3, "2026-01-07")}, ${ticket(2, "2026-01-05")}, ${ticket(1, "2026-01-02")}]",
-            )
+        answers[year(0)] = threeTickets()
         answers["/v3/PL/tickets/2"] = Answer(200, """{"id": "2", "htmlPrintedReceipt": ""}""")
         answers["/v3/PL/tickets/3"] = Answer(200, """{"code": 503, "message": "maintenance"}""")
 
@@ -134,6 +122,17 @@ class LidlApiTest {
 
         assertEquals(listOf("2"), downloaded)
         assertEquals(listOf("3"), missing)
+    }
+
+    @Test
+    fun receiptInsideAnotherObject_isOne() = runTest {
+        connected()
+        answers[year(0)] = threeTickets()
+        answers["/v3/PL/tickets/3"] = Answer(200, """{"data": {"itemsLine": []}}""")
+
+        assertEquals(Ok("3"), downloadNew("1"))
+
+        assertEquals(listOf("2", "3"), downloaded)
     }
 
     @Test
@@ -157,6 +156,13 @@ class LidlApiTest {
             missing = emptySet(),
             onReceipt = { id, _ -> downloaded += id },
             onMissing = { id, _ -> missing += id },
+        )
+
+    /** The newest has the highest number. */
+    private fun threeTickets() =
+        Answer(
+            200,
+            "[${ticket(3, "2026-01-07")}, ${ticket(2, "2026-01-05")}, ${ticket(1, "2026-01-02")}]",
         )
 
     /** In a list. The shop sends it on its own too, as long as the test says nothing else. */

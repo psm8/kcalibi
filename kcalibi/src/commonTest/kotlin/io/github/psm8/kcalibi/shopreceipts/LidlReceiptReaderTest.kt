@@ -125,14 +125,14 @@ class LidlReceiptReaderTest {
     }
 
     @Test
-    fun read_onlyPrinted_discountsBelongToTheLineBeforeOrTheWholeReceipt() {
+    fun read_onlyPrinted_onlyADiscountLargerThanTheLineBeforeIsOfTheWholeReceipt() {
         val receipt =
             readPrinted(
                 total = "3.00",
                 article("Cheese", "1", "9,00", "1", text = "Cheese 9,00"),
                 """<span class="discount">Lidl Plus</span><span class="discount">-2,00</span>""",
                 article("Milk", "2", "3,50", "2", text = "Milk 2 x 3,50 7,00"),
-                """<span class="css_bold discount">Coupon  -11,00</span>""",
+                """<span class="css_bold discount">Coupon  -11.0 A</span>""",
             )
 
         assertEquals(listOf(200L, 0L), receipt?.lines?.map { it.discount.grosze })
@@ -143,15 +143,135 @@ class LidlReceiptReaderTest {
     @Test
     fun read_onlyPrintedWithoutAnAmount_isOnePieceOnlyWhenThatWasPaid() {
         fun amountOf(text: String) =
-            readPrinted(total = "5.98", article("Ham", "1", "2,99", text = text))
+            readPrinted(total = "2.99", article("Ham", "1", "2,99", text = text))
                 ?.lines
                 ?.single()
                 ?.amount
 
         assertEquals(1.0, amountOf("Ham 2,99 A"))
-        assertEquals(null, amountOf("Ham 2 x 2,99 5,98"))
         assertEquals(null, amountOf("Ham 1,50"))
         assertEquals(null, amountOf("Ham"))
+    }
+
+    @Test
+    fun read_onlyPrinted_nameThatStartsWithANumber_isNotCountedAgainWithItsAmount() {
+        fun amountsOf(name: String, unitPrice: String, total: String, vararg rows: String) =
+            readPrinted(
+                    total,
+                    *(listOf(name) + rows)
+                        .mapIndexed { row, text ->
+                            article(name, "1", unitPrice, name.take(1), "line_$row", text)
+                        }
+                        .toTypedArray(),
+                )
+                ?.lines
+                ?.map { it.amount }
+
+        assertEquals(listOf(3.0), amountsOf("3 Bit", "2.99", "8.97", "3 * 2.99 8.97 A"))
+        assertEquals(listOf(7.0), amountsOf("7 Days", "3.49", "24.43", "7 * 3.49", "24.43 A"))
+    }
+
+    @Test
+    fun read_onlyPrinted_takesThePrintedAmountAndItsUnit() {
+        fun amountOf(text: String, unitPrice: String, total: String, quantity: String? = null) =
+            readPrinted(total, article("Ham", "1", unitPrice, quantity, text = "Ham $text"))
+                ?.lines
+                ?.single()
+                ?.let { Triple(it.amount, it.isWeighed, it.price.grosze) }
+
+        assertEquals(Triple(3.0, false, 450L), amountOf("3 * 1.50 4.5 A", "1.50", "4.5"))
+        assertEquals(
+            Triple(1.486, true, 1930L),
+            amountOf("1,486kg x 12.99 19.3 C", "12.99", "19.3"),
+        )
+        assertEquals(
+            Triple(1.0, true, 1299L),
+            amountOf("1kg x 12.99 12.99 C", "12.99", "12.99", quantity = "1"),
+        )
+        assertEquals(Triple(1.0, false, 450L), amountOf("4.5 A", "4.50", "4.5"))
+        // The shop rounded it down.
+        assertEquals(Triple(0.5, true, 149L), amountOf("0,5kg x 2,99 1,49", "2,99", "1.49"))
+        // A part of the name.
+        assertEquals(Triple(1.0, false, 899L), amountOf("6 x 1,5 l 8,99", "8,99", "8.99"))
+    }
+
+    @Test
+    fun read_onlyPrinted_return_isNotBoughtFood() {
+        val receipt =
+            readPrinted(total = "-2.99", article("Ham", "1", "2,99", "1", text = "Ham -2,99"))
+
+        assertEquals(listOf(-1.0), receipt?.lines?.map { it.amount })
+        assertEquals(listOf(-299L), receipt?.lines?.map { it.price.grosze })
+    }
+
+    @Test
+    fun read_sumThatDoesNotMatch_isUnreadableOnlyWhenPrinted() {
+        assertEquals(
+            null,
+            readPrinted(total = "5.00", article("Ham", "1", "4,00", "1", text = "Ham 4,00")),
+        )
+        assertNotNull(read(total = "5.00", item("Ham", amount = "4,00")))
+    }
+
+    @Test
+    fun read_onlyPrinted_discountWithAPriceNotUnderstood_isUnreadable() {
+        // Adds up without the discount, so only the discount can make it unreadable.
+        fun withDiscount(text: String) =
+            readPrinted(
+                total = "4.00",
+                article("Ham", "1", "4,00", "1", text = "Ham 4,00"),
+                """<span class="discount">$text</span>""",
+            )
+
+        assertNotNull(withDiscount("Lidl Plus -20%"))
+        assertEquals(null, withDiscount("Lidl Plus 1,50"))
+        assertEquals(null, withDiscount("Lidl Plus -1"))
+    }
+
+    @Test
+    fun read_onlyPrinted_namesKeepPolishLettersAndAreDecodedOnce() {
+        fun nameOf(name: String) =
+            readPrinted(total = "4.00", article(name, "1", "4,00", "1", text = "4,00"))
+                ?.lines
+                ?.single()
+                ?.name
+
+        assertEquals("Żółty ser", nameOf("&Zdot;&oacute;&lstrok;ty ser"))
+        assertEquals("A &oacute; B", nameOf("A &amp;oacute; B"))
+    }
+
+    @Test
+    fun read_dateOnlyAsDateTime_isTheDate() {
+        val receipt =
+            readLidlReceipt(
+                """{"dateTime": "2026-01-10T17:00:00", "totalAmount": 4.0,
+                    "itemsLine": [${item("Ham", amount = "4,00")}]}"""
+            )
+
+        assertEquals(LocalDateTime(2026, 1, 10, 17, 0), receipt?.date)
+    }
+
+    @Test
+    fun read_receiptInsideAnotherObject_isRead() {
+        val inside =
+            """{"date": "2026-01-10T17:00:00", "totalAmount": 4.0,
+                "itemsLine": [${item("Ham", amount = "4,00")}]}"""
+
+        assertEquals(
+            listOf("Ham"),
+            readLidlReceipt("""{"data": $inside}""")?.lines?.map { it.name },
+        )
+    }
+
+    @Test
+    fun read_spacesBetweenThousands_arePartOfTheNumber() {
+        fun priceOf(amount: String) =
+            read(total = "1.0", item("Ham", amount = amount))?.lines?.single()?.price?.grosze
+
+        assertEquals(123450, priceOf("1 234,50"))
+        assertEquals(123450, priceOf("1\u00A0234,50"))
+        assertEquals(null, priceOf("1 23,50"))
+        assertEquals(null, priceOf("1.234,50"))
     }
 
     @Test
@@ -168,6 +288,11 @@ class LidlReceiptReaderTest {
         assertEquals(0.5 to true, amountOf("0,5", more = ""))
         assertEquals(2.0 to false, amountOf("2", more = ""))
         assertEquals(null, amountOf("1,000", more = ""))
+        assertEquals(0.625 to true, amountOf("0,625 kg", more = ""))
+        assertEquals(1.0 to true, amountOf("1,000 kg", more = ""))
+        assertEquals(2.0 to false, amountOf("2 szt.", more = ""))
+        assertEquals(null, amountOf("1 kg", more = """, "isWeight": false"""))
+        assertEquals(null, amountOf("625 g", more = ""))
     }
 
     @Test
@@ -176,7 +301,7 @@ class LidlReceiptReaderTest {
         assertEquals(null, read(total = "4.0"))
         assertEquals(null, read(total = "4.0", item("Ham", amount = "free")))
         assertEquals(null, read(total = "4.0", """{"name": "Ham", "originalAmount": "4,00"}"""))
-        assertEquals(null, readPrinted(total = "4.0", "<pre>HAM    4,00 A</pre>"))
+        assertEquals(null, readPrinted(total = "0.0", "<pre>HAM    0,00 A</pre>"))
         assertEquals(
             null,
             readPrinted(total = "4.0", """<span class="article" data-art-id="1">4,00</span>"""),

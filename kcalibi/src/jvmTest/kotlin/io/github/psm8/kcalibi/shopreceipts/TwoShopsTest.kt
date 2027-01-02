@@ -36,7 +36,7 @@ class TwoShopsTest {
 
     private val service =
         ShopReceiptService(
-            listOf(biedronka.client(http, repository), lidl.lidlClient(http, repository)),
+            listOf(biedronka.biedronkaClient(http, repository), lidl.lidlClient(http, repository)),
             repository,
             ReceiptSettingsRepository(preferences),
             FakeEventStore(),

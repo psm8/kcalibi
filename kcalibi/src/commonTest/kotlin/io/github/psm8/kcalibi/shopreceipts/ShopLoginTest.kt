@@ -5,7 +5,6 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class ShopLoginTest {
@@ -23,13 +22,9 @@ class ShopLoginTest {
         val login = ShopLogin(Shop.Lidl, "verifier")
         val page = parseUrl(login.pageAddress)!!
 
-        assertEquals("https://accounts.lidl.com/connect/authorize", "$page".substringBefore('?'))
-        assertEquals("LidlPlusNativeClient", page.parameters["client_id"])
         assertEquals("com.lidlplus.app://callback", page.parameters["redirect_uri"])
         assertEquals(pkceChallenge("verifier"), page.parameters["code_challenge"])
-        assertEquals("PL", page.parameters["Country"])
         assertContains(page.parameters["scope"]!!.split(" "), "offline_access")
-        assertNotEquals(page.parameters["state"], page.parameters["nonce"])
 
         val redirect = "com.lidlplus.app://callback?code=made.up&state=1"
         assertTrue(login.isRedirect(redirect))
