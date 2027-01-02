@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adding food prototype</title>
+<meta name="claude:search" content="A throwaway clickable phone prototype with three versions of one form and list for adding food to a stash: by search, barcode, photo or receipt line. A person switches versions, does the same tasks in each, and compares the taps each one takes.">
+<style>
+:root{color-scheme:light dark;--desk:light-dark(#f4c53d,#3a2c05);--desk-ink:light-dark(#241a00,#fbe9b4);--bg:light-dark(#fff,#17150f);--ink:light-dark(#1d1a12,#f1ecdf);--mut:light-dark(#655f50,#b4ac98);--card:light-dark(#f5f1e6,#25221a);--line:light-dark(#d9d2bf,#433e31);--pri:light-dark(#8a2f12,#ffb59c);--on:light-dark(#fff,#4a1202);--sel:light-dark(#ffdccf,#6b2510);--warn:light-dark(#a3122a,#ffb3b8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--desk);color:var(--desk-ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:48px;max-width:1040px;margin:auto;padding:32px 20px}
+h1{font-size:36px;line-height:1.05;margin:0 0 10px}h3{margin:0;font-size:17px}p{margin:0 0 12px}
+.pick{display:grid;gap:8px;margin:18px 0}
+.pick button{text-align:start;border:2px solid var(--desk-ink);background:none;border-radius:14px;padding:10px 14px}
+.pick button[aria-pressed=true]{background:var(--desk-ink);color:var(--desk)}
+.pick small{display:block;font-size:14px}
+table{border-collapse:collapse;width:100%}td,th{text-align:start;padding:6px 8px 6px 0;border-top:1px solid;font-size:15px}
+ol{padding-inline-start:22px}li{margin-bottom:6px}
+.phone{height:760px;background:var(--bg);color:var(--ink);border-radius:34px;border:9px solid #1a1710;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.top{display:flex;align-items:center;gap:8px;padding:12px 12px 8px}.top b{font-size:20px;flex:1}
+.body{flex:1;overflow:auto;padding:4px 14px 20px}
+.bar{padding:10px 14px 14px;background:var(--card);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.b{min-height:44px;border:0;border-radius:22px;padding:0 18px;background:var(--sel)}
+.b.p{background:var(--pri);color:var(--on);font-weight:600}.b:disabled{opacity:.4;cursor:default}.b.t{background:none;color:var(--pri);padding:0 10px}
+.g{flex:1}.ic{min-width:44px;padding:0 12px}
+.card{background:var(--card);border-radius:18px;padding:12px;margin-bottom:10px;width:100%;border:0;text-align:start;display:block}
+.row{display:flex;gap:12px;align-items:center}.row>.g{display:grid}
+.ph{width:56px;height:56px;border-radius:12px;flex:none;background:#39424a;display:grid;place-items:center}
+.mut{color:var(--mut);font-size:14px}.warn{color:var(--warn);font-size:14px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.c{min-height:44px;border:1px solid var(--line);background:none;border-radius:12px;padding:0 12px;font-size:14px}.c[aria-pressed=true]{background:var(--sel);border-color:var(--sel);font-weight:600}
+.in{width:96px;height:48px;border:1px solid var(--mut);border-radius:10px;background:var(--bg);padding:0 12px;font-size:18px}
+.wide{width:100%}.lab{font-size:14px;font-weight:600;display:block;margin-top:4px}
+.scrim{position:absolute;inset:0;background:#0008;display:flex;align-items:flex-end}.sheet{background:var(--bg);border-radius:26px 26px 0 0;padding:18px 16px;width:100%;max-height:88%;overflow:auto}
+.cam{background:#20262b;color:#fff;flex:1;display:flex;flex-direction:column;padding:16px;gap:10px}.cam .b{background:#fff;color:#20262b;border-radius:14px;min-height:52px;text-align:start}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:4px 14px 8px}.strip button{flex:none;min-height:44px;border:2px solid transparent;border-radius:12px;background:var(--card);padding:4px 12px;font-size:14px}.strip [aria-current=true]{border-color:var(--pri)}
+.done{display:grid;gap:10px;padding:20px 2px}
+@media(max-width:820px){main{display:flex;flex-direction:column;padding:14px 10px;gap:12px}main>section:first-child{display:contents}main>section>p{display:none}.phone{order:1}main h3,main ol,#log{order:2}.phone h3{order:0}h1{font-size:28px}.phone{height:88vh;width:100%;border-width:5px}.pick{grid-template-columns:repeat(3,1fr)}.pick small{display:none}.pick button{text-align:center;padding:10px 4px}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap"></head><body>
+<main><section>
+<h1>Adding food, three ways</h1>
+<p>Throwaway prototype for #199 with made-up food. The form asks the same things in every version. Only how you get through it differs.</p>
+<div class="pick" id="pick"></div>
+<h3>Try these in each version</h3>
+<ol><li>Stash +: search for rice, scan a barcode, photograph ham, save.</li><li>Stash +: photograph ham that is read as salami, correct it, save.</li><li>Home camera: photograph ham that is already in your stash, save.</li><li>Receipt: open the unknown line, save it.</li></ol>
+<h3>Taps per saved round</h3><div id="log"></div></section>
+<section class="phone" id="phone" aria-label="Phone"></section></main>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const F={ham:['Ham',150,145,1],salami:['Salami',100,420,0],yog:['Natural yoghurt',400,61,1],rice:['Rice',1000,350,0],milk:['Milk',1000,50,0],apple:['Apple',180,52,0],pasta:['Pasta',500,355,0],bread:['Rye bread',500,220,0]};
+const V={A:['List and sheet','Short rows. Tap one to open its form from below.'],B:['Open cards','Every food is its form, right in the list. Nothing to open.'],C:['One at a time','A full page per food, and a strip to jump between them.']};
+const D=['One meal','3 days','A week','A month','3 months'],M=['All meals','Breakfast','Lunch','Dinner'];
+const W={left:'Left, the rest was eaten',eaten:'This much was eaten',thrown:'This much was thrown away',new:'Add as new'};
+let S={v:'A',scr:'start',from:'stash',items:[],open:null,change:null,stash:'Home',taps:0,log:[],q:'',n:1,rec:null,msg:null};
+const it=i=>i==='rec'?S.rec:S.items.find(x=>x.id===i);
+const grams=x=>x.unit==='pack'?x.amt*F[x.f][1]:+x.amt;
+const big=x=>x.mean==='new'&&!x.days&&grams(x)*F[x.f][2]/100>2000;
+const ok=x=>+x.amt>0&&!big(x);
+const why=x=>!(+x.amt>0)?'Enter the amount':big(x)?'How long will it last?':'';
+const amt=x=>+x.amt>0?(x.unit==='pack'?x.amt+(x.amt==1?' pack, ':' packs, '):'')+grams(x)+' g':'No amount';
+const mk=(f,o)=>({id:S.n++,f,amt:1,unit:'pack',mean:'new',days:'',meal:'All meals',photo:false,more:false,...o});
+const btn=(a,t,c='b',x='')=>`<button class="${c}" data-a="${a}" ${x}>${t}</button>`;
+const chips=(x,k,arr,cur)=>`<div class="chips">${arr.map(([v,t])=>btn(`set:${x.id}:${k}:${v}`,t,'c',`aria-pressed="${cur===v}"`)).join('')}</div>`;
+const pic=x=>x.photo?'<span class="ph" role="img" aria-label="Photo"><svg width="40" height="40" viewBox="0 0 40 40"><rect x="5" y="26" width="30" height="8" rx="2" fill="#cfd6db"/><ellipse cx="20" cy="20" rx="13" ry="7" fill="#e58f8a"/></svg></span>':'';
+function form(x){const lasts=x.more||big(x);return `<div class="row">${pic(x)}<span class="g"><h3>${F[x.f][0]}</h3>${x.photo?`<span class="mut">${x.fixed?'You corrected this':'Read from the photo'}</span>`:''}</span>${btn('change:'+x.id,x.photo||x.id==='rec'?'Wrong food?':'Change','b t')}</div>
+<label class="lab" for="amt${x.id}">Amount</label><div class="row"><input class="in" id="amt${x.id}" data-amt="${x.id}" inputmode="decimal" value="${esc(x.amt)}">${[['pack',`pack (${F[x.f][1]} g)`],['g','g']].map(([v,t])=>btn(`set:${x.id}:unit:${v}`,t,'c',`aria-pressed="${x.unit===v}"`)).join('')}</div>
+${x.photo?`<span class="lab">This amount is</span>${chips(x,'mean',Object.entries(W),x.mean)}`:''}
+${x.mean!=='new'?'':lasts?`<span class="lab ${big(x)?'warn':''}">How long will it last?</span>${chips(x,'days',D.map(d=>[d,d]),x.days)}<span class="lab">Suited meals</span>${chips(x,'meal',M.map(d=>[d,d]),x.meal)}`:btn('more:'+x.id,`Lasts ${(x.days||'one meal').toLowerCase()}, ${x.meal.toLowerCase()}`,'b t')}`}
+const tools=()=>btn('search','Search')+btn('scan','Scan')+btn('camera','Camera');
+const stash=()=>S.items.some(x=>x.mean==='new')?btn('stash','To: '+S.stash,'b t'):'';
+const save=()=>{const n=S.items.length;return btn('save',`Save ${n||''}`,'b p',`data-save ${n&&S.items.every(ok)?'':'disabled'}`)};
+const top=(t,b='start')=>`<div class="top">${btn(b,'←','b t ic','aria-label="Back"')}<b>${t}</b></div>`;
+const empty='<p class="mut" style="padding:30px 10px">Search, scan or photograph the first food.</p>';
+const sheet=h=>`<div class="scrim"><div class="sheet">${h}</div></div>`;
+const row=x=>`<button class="card" data-a="open:${x.id}"><span class="row">${pic(x)}<span class="g"><b>${F[x.f][0]}</b><span class="mut">${amt(x)}${x.photo?' · '+W[x.mean]:''}</span>${ok(x)?'':`<span class="warn" >${why(x)}</span>`}</span><span aria-hidden="true">›</span></span></button>`;
+function list(){const I=S.items,o=it(S.open);
+if(S.v==='A')return top('Add food')+`<div class="body">${I.map(row).join('')||empty}</div><div class="bar">${tools()}<span class="g"></span>${stash()}${save()}</div>`+(o?sheet(form(o)+`<div class="row">${btn('del:'+o.id,'Remove','b t')}<span class="g"></span>${btn('close','Done','b p')}</div>`):'');
+if(S.v==='B')return top('Add food')+`<div class="bar">${tools()}</div><div class="body" style="padding-top:10px">${I.map(x=>`<div class="card">${form(x)}<div>${btn('del:'+x.id,'Remove','b t')}</div></div>`).join('')||empty}</div><div class="bar">${stash()}<span class="g"></span>${save()}</div>`;
+const c=o||I.at(-1);return top('Add food')+(I.length?`<div class="strip">${I.map(x=>btn('open:'+x.id,F[x.f][0]+(ok(x)?' ✓':' !'),'',`aria-current="${x===c}"`)).join('')}</div>`:'')+`<div class="body">${c?form(c)+btn('del:'+c.id,'Remove','b t'):empty}</div><div class="bar">${c?'<span class="mut">Next food:</span>':''}${tools()}<span class="g"></span>${stash()}${save()}</div>`}
+const found=()=>Object.entries(F).filter(([,f])=>f[0].toLowerCase().includes(S.q.toLowerCase())).map(([k,f])=>btn('pick:'+k,`<b>${f[0]}</b><br><span class="mut">Pack ${f[1]} g${f[3]?' · in your stash':''}</span>`,'card')).join('')||'<p class="mut">Nothing found.</p>';
+const recBtns=()=>`<div class="row">${btn('recno:Not food','Not food','b t')}${btn('recno:Not mine','Not mine','b t')}<span class="g"></span>${btn('recsave','Save','b p',`data-save ${ok(S.rec)?'':'disabled'}`)}</div>`;
+function receipt(){const r=S.rec,o=S.open==='rec';const known=[['Ham 150 g','1 pack, 150 g, added'],['Rye bread','1 pack, 500 g, added']].map(([a,b])=>`<div class="card"><b>${a}</b><br><span class="mut">${b}</span></div>`).join('');
+if(S.v==='C'&&o)return top('JogNatTyp400','recclose')+`<div class="body"><p class="mut">On the receipt: 2 pieces, 7.98 zł</p>${form(r)}</div><div class="bar">${recBtns()}</div>`;
+return top('Biedronka, today')+`<div class="body">${o&&S.v==='B'?`<div class="card"><p class="mut">JogNatTyp400 · 2 pieces</p>${form(r)}${recBtns()}</div>`:`<button class="card" data-a="recopen"><b>JogNatTyp400</b><br><span class="warn">What is it? Suggested: natural yoghurt</span></button>`}${known}</div>`+(o&&S.v==='A'?sheet('<p class="mut">JogNatTyp400 · 2 pieces on the receipt</p>'+form(r)+recBtns()):'')}
+function screen(){switch(S.scr){
+case'list':return list();case'receipt':return receipt();
+case'search':return top(S.change?'Pick the right food':'Search',S.change==='rec'?'receipt':'list')+`<div class="body"><input class="in wide" id="q" aria-label="Search food" placeholder="Search food" value="${esc(S.q)}"><div id="found" style="margin-top:10px">${found()}</div></div>`;
+case'camera':return `<div class="cam"><div>${btn('list','Close','b')}</div><p style="margin:auto 0 0">Pick what is on the scale:</p>${btn('shot:ham:300','Ham, 300 g. Read correctly')}${btn('shot:salami:300','Ham, 300 g. Read as salami by mistake')}${btn('shot:milk:','Milk without a scale. Amount is empty')}</div>`;
+case'done':return `<div class="body"><div class="done"><h1>Saved</h1>${S.msg.map(m=>`<div class="card">${m}</div>`).join('')}${btn('start','Start again','b p')}</div></div>`;
+default:return `<div class="top"><b>Where do you start?</b></div><div class="body">${[['go:stash','Stash +','New food, by hand or photo'],['go:home','Home camera','Guesses what a photo means'],['go:receipt','Receipt','One line the app does not know']].map(([a,t,d])=>btn(a,`<b>${t}</b><br><span class="mut">${d}</span>`,'card')).join('')}<p class="mut">In your stash: ham, natural yoghurt.</p></div>`}}
+function log(){const l=S.log;$('log').innerHTML=l.length?`<table><tr><th>Version</th><th>Saved</th><th>Taps</th></tr>${l.map(r=>`<tr><td>${V[r[0]][0]}</td><td>${r[1]}</td><td><b>${r[2]}</b></td></tr>`).join('')}</table>`:'<p>Nothing saved yet. Typing is not counted.</p>'}
+function draw(){const b=document.querySelector('.phone .body'),y=b?b.scrollTop:0;$('pick').innerHTML=Object.entries(V).map(([k,[t,d]])=>`<button data-v="${k}" aria-pressed="${S.v===k}"><b>${t}</b><small>${d}</small></button>`).join('');$('phone').innerHTML=screen();const n=document.querySelector('.phone .body');if(n){n.scrollTop=y;if(S.end)n.scrollTop=n.querySelector('.card:last-child').offsetTop-n.offsetTop-10}S.end=false;log()}
+function finish(msg,what){S.msg=msg;S.log.push([S.v,what,S.taps]);S.scr='done'}
+function reset(){Object.assign(S,{scr:'start',items:[],open:null,change:null,taps:0,q:'',rec:null})}
+function add(x){S.items.push(x);S.scr='list';S.end=S.v==='B';S.open=S.v==='C'||(S.v==='A'&&!x.photo&&!ok(x))?x.id:null}
+const say=x=>`<b>${F[x.f][0]}</b>, ${amt(x)}<br><span class="mut">${x.mean==='new'?`Into ${S.stash}, assumed eaten over ${(x.days||'one meal').toLowerCase()}`:W[x.mean]}${x.fixed?'. The server learns your correction':''}</span>`;
+const A={start:reset,list(){S.scr='list';S.change=null},receipt(){S.scr='receipt';S.change=null},
+go(w){S.taps=0;S.from=w;if(w==='receipt'){S.scr='receipt';S.rec=mk('yog',{id:'rec',amt:2})}else S.scr=w==='home'?'camera':'list'},
+search(){S.scr='search';S.q='';S.change=null},scan(){add(mk('yog'))},camera(){S.scr='camera'},
+shot(f,a){const real=f==='salami'?'ham':f;add(mk(f,{photo:true,amt:a,unit:'g',mean:S.from==='home'&&F[real][3]&&f!=='salami'?'left':'new'}))},
+pick(f){if(S.change){const x=it(S.change);x.f=f;x.fixed=x.photo;if(x.photo&&S.from==='home')x.mean=F[f][3]?'left':'new';S.scr=x.id==='rec'?'receipt':'list';S.change=null}else add(mk(f))},
+change(i){S.change=i==='rec'?i:+i;S.scr='search';S.q=''},open(i){S.open=+i},close(){S.open=null},del(i){S.items=S.items.filter(x=>x.id!=i);S.open=null},
+more(i){it(i==='rec'?i:+i).more=true},stash(){S.stash=S.stash==='Home'?'Work':'Home'},
+set(i,k,v){const x=it(i==='rec'?i:+i);if(k==='unit'&&x.unit!==v&&+x.amt>0)x.amt=v==='g'?grams(x):+(x.amt/F[x.f][1]).toFixed(2);x[k]=v},
+save(){finish(S.items.map(say),S.items.length+(S.items.length>1?' foods':' food'))},
+recopen(){S.open='rec'},recclose(){S.open=null},recsave(){finish([say(S.rec),'JogNatTyp400 is remembered and added by itself next time.'],'Receipt line')},recno(t){finish(['JogNatTyp400: '+esc(t)],'Receipt line')}};
+$('phone').addEventListener('click',e=>{if(e.target.closest('input'))S.taps++;const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const [a,...p]=b.dataset.a.split(':');S.taps++;A[a](...p);draw()});
+$('phone').addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;$('found').innerHTML=found();return}const i=e.target.dataset.amt;if(!i)return;it(i==='rec'?i:+i).amt=e.target.value.replace(',','.');const s=document.querySelector('[data-save]');if(s)s.disabled=i==='rec'?!ok(S.rec):!S.items.every(ok)});
+$('pick').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){S.v=b.dataset.v;reset();draw()}});
+const h=window.claude?.hot,boot=d=>{if(d&&d.v)S=d;draw()};h?.snapshot?.(()=>S);h?.ready?h.ready(boot):boot(h?.data);
+}</script></body></html>
